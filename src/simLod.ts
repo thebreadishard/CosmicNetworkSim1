@@ -38,6 +38,9 @@ const cameraDir = new THREE.Vector3();
  */
 export class SimLod {
   private states: GalaxyLodState[] = [];
+  // Reused across frames to avoid per-frame allocations; the caller must
+  // consume the returns before the next update() call.
+  private returned: SimLodReturn[] = [];
 
   reset(galaxyCount: number): void {
     this.states = Array.from({ length: galaxyCount }, () => ({ dormant: false, debt: 0 }));
@@ -58,10 +61,16 @@ export class SimLod {
     if (this.states.length !== galaxies.length) {
       this.reset(galaxies.length);
     }
-    const returned: SimLodReturn[] = [];
-    // Threshold 0 disables the feature: everything simulates.
+    const returned = this.returned;
+    returned.length = 0;
+    // Threshold 0 disables the feature: everything simulates. Pending debt
+    // is flushed as return events so statistical continuity is preserved.
     if (thresholdPx <= 0) {
-      for (const state of this.states) {
+      for (let i = 0; i < this.states.length; i++) {
+        const state = this.states[i];
+        if (state.dormant && state.debt > 0) {
+          returned.push({ index: i, debt: state.debt });
+        }
         state.dormant = false;
         state.debt = 0;
       }
