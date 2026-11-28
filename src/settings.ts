@@ -71,7 +71,9 @@ export class SimulationSettings {
   starGeometrySegments: number = 12;
 
   // Galaxy Layout (fixed positions for deterministic galaxies)
-  // Each galaxy has unique characteristics for variety
+  // Each galaxy has unique characteristics for variety.
+  // starCount is the single source of truth for star numbers (per galaxy);
+  // see the note at "Initial Simulation Parameters".
   galaxyConfigs: GalaxyConfig[] = [
     // Galaxy 0: The one in initial view - keep as original
     {
