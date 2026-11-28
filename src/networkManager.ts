@@ -65,8 +65,8 @@ export class NetworkManager {
     );
   }
 
-  // Compatibility wrapper expected by main.ts
-  initializeGalaxy(_count: number = 1000) {
+  // Builds the configured galaxies; star counts come from galaxyConfigs.
+  initializeGalaxy() {
     this.clearSceneObjects();
     // Create three spiral galaxies with unique characteristics
     this.lastGalaxies = [];
