@@ -56,7 +56,7 @@ class CosmicNetworkSimulator {
 
     this.setupLighting();
     // Generate galaxies and dust using settings
-    this.networkManager.initializeGalaxy(this.networkManager.settings.initialStarCount);
+    this.networkManager.initializeGalaxy();
     this.networkManager.generateDustClouds(this.networkManager.settings.initialDustCloudCount);
     this.rebuildGalaxyGlow();
     // Position camera using settings
@@ -600,7 +600,7 @@ class CosmicNetworkSimulator {
     this.rebuildBackgroundStars(saved);
 
     // Reinitialize galaxy using the saved settings
-    this.networkManager.initializeGalaxy(saved.initialStarCount);
+    this.networkManager.initializeGalaxy();
     this.networkManager.generateDustClouds(saved.initialDustCloudCount);
     this.rebuildGalaxyGlow();
 

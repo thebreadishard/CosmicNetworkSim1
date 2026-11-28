@@ -71,7 +71,9 @@ export class SimulationSettings {
   starGeometrySegments: number = 12;
 
   // Galaxy Layout (fixed positions for deterministic galaxies)
-  // Each galaxy has unique characteristics for variety
+  // Each galaxy has unique characteristics for variety.
+  // starCount is the single source of truth for star numbers (per galaxy);
+  // see the note at "Initial Simulation Parameters".
   galaxyConfigs: GalaxyConfig[] = [
     // Galaxy 0: The one in initial view - keep as original
     {
@@ -112,7 +114,7 @@ export class SimulationSettings {
   ];
   
   // Initial Simulation Parameters
-  initialStarCount: number = 40000;
+  // Star counts are per-galaxy in galaxyConfigs; there is no global total.
   initialDustCloudCount: number = 243;
   
   // Star Lifecycle
@@ -374,7 +376,6 @@ export class SimulationSettings {
     this.starGeometrySegments = Math.max(3, Math.round(this.starGeometrySegments));
     this.starBirthPopulationThreshold = Math.max(0, Math.round(this.starBirthPopulationThreshold));
     this.maxStars = Math.max(1000, Math.round(this.maxStars));
-    this.initialStarCount = Math.max(100, Math.round(this.initialStarCount));
     this.initialDustCloudCount = Math.max(10, Math.round(this.initialDustCloudCount));
     this.backgroundStarCount = Math.max(100, Math.round(this.backgroundStarCount));
 
