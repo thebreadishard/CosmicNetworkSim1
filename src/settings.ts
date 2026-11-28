@@ -397,7 +397,9 @@ export class SimulationSettings {
     // Migration for settings saved before the far-plane fix (issue #13):
     // a persisted cameraFar below max zoom-out distance + galaxy spread
     // reintroduces the clipping bug on Reset, and cameraFar has no UI input.
-    this.cameraFar = Math.max(this.cameraFar, this.controlsMaxDistance + 1000);
+    // +3000 matches the default relationship (8000 vs 5000); galaxy content
+    // needs at most ~950 beyond the zoom distance, at any orbit angle.
+    this.cameraFar = Math.max(this.cameraFar, this.controlsMaxDistance + 3000);
     this.controlsKeyPanSpeed = Math.max(1, this.controlsKeyPanSpeed);
     this.backgroundStarSpread = Math.max(100, this.backgroundStarSpread);
     this.backgroundStarSize = Math.max(0.1, this.backgroundStarSize);
