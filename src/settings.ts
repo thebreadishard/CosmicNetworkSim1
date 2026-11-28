@@ -147,7 +147,9 @@ export class SimulationSettings {
   cameraInitialHeight: number = 60;
   cameraFOV: number = 50;
   cameraNear: number = 0.1;
-  cameraFar: number = 5000;
+  // Must exceed controlsMaxDistance + galaxy spread (~771 units from orbit
+  // target to farthest galaxy) or the farthest galaxy clips at max zoom-out.
+  cameraFar: number = 8000;
   
   // Camera Controls
   controlsDampingFactor: number = 0.05;
