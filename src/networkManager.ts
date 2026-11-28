@@ -1,6 +1,7 @@
-import { Scene, Vector3 } from 'three';
+import { Scene, Vector3, PerspectiveCamera } from 'three';
 import * as THREE from 'three';
 import { Star, RadioWave, Connection, DustCloud } from './entities';
+import { SimLod, CATCH_UP_BUDGET_MS, NOMINAL_STEP_SECONDS } from './simLod';
 import { SimulationSettings, GalaxyConfig } from './settings';
 import { SpatialGrid } from './spatialGrid';
 import { ArmGlow } from './armGlow';
@@ -18,8 +19,14 @@ export class NetworkManager {
   connections: Connection[] = [];
   dustClouds: DustCloud[] = [];
   private armGlows: ArmGlow[] = [];
+  // Sim-level LOD: per-galaxy dormancy (issue #3). Dormant galaxies stop
+  // simulating and accumulate a time debt, repaid statistically on return.
+  private simLod = new SimLod();
+  // Stars waiting for their time-debt catch-up, processed within a per-frame
+  // budget so returning to a galaxy never hitches.
+  private catchUpQueue: Array<{ star: Star; debt: number }> = [];
   // Keep last generated galaxy configs so dust generation can align with arms
-  private lastGalaxies: Array<{ 
+  private lastGalaxies: Array<{
     center: Vector3; 
     radius: number; 
     arms: number; 
@@ -70,7 +77,10 @@ export class NetworkManager {
     this.clearSceneObjects();
     // Create three spiral galaxies with unique characteristics
     this.lastGalaxies = [];
-    
+    // Fresh galaxies start active with no time debt; drop pending catch-ups
+    this.simLod.reset(this.settings.galaxyConfigs.length);
+    this.catchUpQueue.length = 0;
+
     // Use galaxy configs from settings for varied, deterministic galaxies
     for (let i = 0; i < this.settings.galaxyConfigs.length; i++) {
       const config = this.settings.galaxyConfigs[i];
@@ -81,7 +91,7 @@ export class NetworkManager {
       );
       // Use per-galaxy star count from config
       const galaxyStarCount = Math.min(config.starCount, this.settings.maxStars);
-      this.createSpiralGalaxy(center, galaxyStarCount, config.radius, config.arms, config);
+      this.createSpiralGalaxy(center, galaxyStarCount, config.radius, config.arms, config, i);
       this.lastGalaxies.push({ 
         center: center.clone(), 
         radius: config.radius, 
@@ -195,7 +205,7 @@ export class NetworkManager {
    * - arms: number of spiral arms
    * - config: optional per-galaxy configuration overrides
    */
-  private createSpiralGalaxy(center: Vector3, count: number, radius: number, arms: number, config?: GalaxyConfig) {
+  private createSpiralGalaxy(center: Vector3, count: number, radius: number, arms: number, config?: GalaxyConfig, galaxyIndex: number = 0) {
     // Helper function to rotate a position by Euler angles
     const rotatePosition = (pos: Vector3, rotation: { x: number; y: number; z: number }): Vector3 => {
       const euler = new THREE.Euler(rotation.x, rotation.y, rotation.z, 'XYZ');
@@ -239,7 +249,7 @@ export class NetworkManager {
       // Bulge stars follow galaxy age profile, mostly old
       const profile = ageProfile === 'young' ? (Math.random() < this.settings.youngStarBulgeProbability ? 'young' : 'middle-aged') : 
                      (Math.random() < this.settings.spiralOldStarProbability ? 'old' : 'middle-aged');
-      const star = new Star(new Vector3(x, y, z), center, profile, this.settings);
+      const star = new Star(new Vector3(x, y, z), center, profile, this.settings, galaxyIndex);
       this.stars.push(star);
       this.scene.add(star.mesh);
     }
@@ -287,15 +297,34 @@ export class NetworkManager {
                  (Math.random() < this.settings.spiralYoungStarProbability ? 'young' : 'middle-aged');
       }
       
-      const star = new Star(new Vector3(x, y, z), center, profile, this.settings);
+      const star = new Star(new Vector3(x, y, z), center, profile, this.settings, galaxyIndex);
       this.stars.push(star);
       this.scene.add(star.mesh);
     }
   }
 
-  update(deltaTime: number) {
+  update(deltaTime: number, camera?: PerspectiveCamera) {
+    // Sim-level LOD: decide per galaxy whether it simulates this frame
+    // (O(galaxies): one projection per galaxy) and start catch-up for
+    // galaxies that returned to view with a time debt.
+    if (camera) {
+      const returned = this.simLod.update(
+        this.lastGalaxies,
+        camera,
+        deltaTime,
+        this.settings.galaxyGlowPixelThreshold
+      );
+      for (const { index, debt } of returned) {
+        this.queueCatchUp(index, debt);
+      }
+      this.processCatchUp();
+    }
+
     // Update stars and emit waves when stars trigger emissions
     for (const star of this.stars) {
+      // Dormant galaxies do not simulate; their state is frozen and their
+      // time debt is repaid via catchUpStar when they return to view.
+      if (this.simLod.isDormant(star.galaxyIndex)) continue;
       star.update(deltaTime);
       if (star.consumeEmission()) {
         const wave = new RadioWave(star, this.settings);
@@ -333,11 +362,11 @@ export class NetworkManager {
         this.stars.length < this.settings.starBirthPopulationThreshold) {
       // Random chance based on replacement ratio
       if (Math.random() < this.settings.starBirthReplacementRatio * deltaTime / this.settings.starBirthTimeDivisor) {
-        // Spawn in a random galaxy
+        // Spawn in a random galaxy (dormant galaxies get no new stars)
         const galaxyIndex = Math.floor(Math.random() * this.lastGalaxies.length);
         const galaxy = this.lastGalaxies[galaxyIndex];
-        if (galaxy.config) {
-          this.createSpiralGalaxy(galaxy.center, 1, galaxy.radius, galaxy.arms, galaxy.config); // Spawn just 1 star
+        if (galaxy.config && !this.simLod.isDormant(galaxyIndex)) {
+          this.createSpiralGalaxy(galaxy.center, 1, galaxy.radius, galaxy.arms, galaxy.config, galaxyIndex); // Spawn just 1 star
         }
       }
     }
@@ -379,8 +408,11 @@ export class NetworkManager {
     }
     
     // Rebuild star grid with active stars
+    // Dormant galaxies form no new connections (issue #3)
     this.starGrid.clear();
-    const activeStars = this.stars.filter(s => s.isActive && s.activationTime !== null);
+    const activeStars = this.stars.filter(s =>
+      s.isActive && s.activationTime !== null && !this.simLod.isDormant(s.galaxyIndex)
+    );
     for (const star of activeStars) {
       this.starGrid.insert(star.position, star);
     }
@@ -426,6 +458,9 @@ export class NetworkManager {
 
     // Apply dust obscuration using spatial grid (much faster than O(n×m))
     for (const star of this.stars) {
+      // Dust clouds are static, so a dormant star's obscuration state
+      // cannot change while it is skipped (issue #3)
+      if (this.simLod.isDormant(star.galaxyIndex)) continue;
       // Only check nearby dust clouds using spatial grid
       const nearbyClouds = this.dustGrid.queryRadius(star.position, this.settings.dustCloudMinRadius + this.settings.dustCloudRadiusRange);
       let isObscured = false;
@@ -446,6 +481,69 @@ export class NetworkManager {
     this.waves.push(wave);
     this.scene.add(wave.line);
     wave.line.visible = this.showWaves;
+  }
+
+  /**
+   * Sim-LOD catch-up: enqueue all stars of a galaxy that returned to view
+   * with a time debt (issue #3). One O(stars) pass per returning galaxy —
+   * rare, and the work itself is budgeted per frame in processCatchUp.
+   */
+  private queueCatchUp(galaxyIndex: number, debt: number): void {
+    for (const star of this.stars) {
+      if (star.galaxyIndex === galaxyIndex) {
+        this.catchUpQueue.push({ star, debt });
+      }
+    }
+  }
+
+  /** Drain the catch-up queue within a fixed per-frame time budget. */
+  private processCatchUp(): void {
+    if (this.catchUpQueue.length === 0) return;
+    const start = performance.now();
+    while (this.catchUpQueue.length > 0 && performance.now() - start < CATCH_UP_BUDGET_MS) {
+      const entry = this.catchUpQueue.pop();
+      if (!entry) break;
+      this.catchUpStar(entry.star, entry.debt);
+    }
+  }
+
+  /**
+   * Advance one star's state over its accumulated time debt without
+   * per-frame stepping. All of the star's per-frame processes are
+   * memoryless chance events, so each is replaced by one Bernoulli draw
+   * with the equivalent cumulative probability — statistically identical
+   * to having simulated every missed frame. Path-dependent structures
+   * (waves, connections) are intentionally not reconstructed: the network
+   * grows live from the repaid state.
+   */
+  private catchUpStar(star: Star, debt: number): void {
+    star.age += debt;
+    star.refreshAgingVisual();
+
+    if (!star.isAlive()) {
+      // The star crossed its lifetime during the debt. star.update would
+      // have checked for a supernova once per missed frame.
+      const missedFrames = debt / NOMINAL_STEP_SECONDS;
+      if (Math.random() < 1 - Math.pow(1 - this.settings.activationChance, missedFrames)) {
+        star.isGoingSupernova = true;
+      }
+      return; // the death scan below removes the star and its connections
+    }
+
+    if (!star.isActive) {
+      if (!star.hasDormantPlanet && star.canSupportLife && star.isOutsideCentralBulge()) {
+        // P(activate) = 1 - (1 - chance*dt)^(debt/dt) ≈ 1 - exp(-chance*debt)
+        if (Math.random() < 1 - Math.exp(-this.settings.activationChance * debt)) {
+          // Activation happened somewhere during the debt, so activationTime
+          // lands within it; round-trip handshake timings stay plausible.
+          star.activate(Date.now() / 1000 - Math.random() * debt);
+        }
+      }
+    } else if (Math.random() < 1 - Math.exp(-this.settings.deactivationChance * debt)) {
+      star.deactivate();
+    }
+    // Emission timers restart fresh: waves emitted during the debt would
+    // have expired long ago, so reconstructing them adds nothing.
   }
 
   createConnection(starA: Star, starB: Star) {
@@ -516,6 +614,7 @@ export class NetworkManager {
       activeStars,
       waveCount: this.waves.length,
       connectionCount: this.connections.length,
+      pausedGalaxies: this.simLod.pausedCount(),
     };
   }
 

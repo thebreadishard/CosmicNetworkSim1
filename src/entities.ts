@@ -23,13 +23,15 @@ export class Star {
   canSupportLife: boolean; // 70% of stars can support life
   isGoingSupernova: boolean; // Flag for supernova event
   isObscured: boolean; // Currently in dust cloud
+  galaxyIndex: number; // Index into NetworkManager.lastGalaxies (for sim-level LOD)
   settings: SimulationSettings;
 
-  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings) {
+  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings, galaxyIndex: number = 0) {
     this.id = Star.nextId++;
     this.position = position;
     this.galaxyCenter = galaxyCenter.clone();
     this.settings = settings || new SimulationSettings();
+    this.galaxyIndex = galaxyIndex;
     this.color = this.generateStarColor(colorProfile);
     this.baseColor = this.color.clone(); // Store original color
     this.mesh = this.createStarMesh();
@@ -152,7 +154,7 @@ export class Star {
 
   update(deltaTime: number): void {
     this.age += deltaTime;
-    
+
     // Check for supernova at end of life (only 0.05% of stars go supernova)
     if (this.age >= this.lifetime && !this.isGoingSupernova) {
       if (Math.random() < this.settings.activationChance) {
@@ -160,65 +162,84 @@ export class Star {
         return;
       }
     }
-    
+
     // Visual indication of aging
-    const lifeFraction = this.age / this.lifetime;
-    if (lifeFraction > this.settings.starAgingThreshold) {
-      const fadeFactor = 1 - (lifeFraction - this.settings.starAgingThreshold) * this.settings.starAgingFadeFactor;
-      (this.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(this.settings.starMinAgingOpacity, fadeFactor * this.settings.clearOpacity);
-    }
-    
+    this.refreshAgingVisual();
+
     // Check civilization emergence
     if (!this.isActive && !this.hasDormantPlanet && this.canSupportLife) {
-      // Don't activate stars in central bulge (too much radiation)
-      // Cache distance calculation for reuse
-      const dx = this.position.x - this.galaxyCenter.x;
-      const dz = this.position.z - this.galaxyCenter.z;
-      const distanceFromCenter = Math.sqrt(dx * dx + dz * dz);
-      if (distanceFromCenter >= this.settings.minDistanceFromCenter && Math.random() < this.settings.activationChance * deltaTime) {
-        this.isActive = true;
-        this.activationTime = Date.now() / 1000;
-        this.emissionTimer = 0; // Emit first wave immediately
-        
-        // Make active stars larger and add bright light
-        this.mesh.scale.set(this.settings.activeStarScale, this.settings.activeStarScale, this.settings.activeStarScale);
-        this.addLight(); // Create light only when active
-        
-        // Brighten color for active stars
-        const material = this.mesh.material as THREE.MeshBasicMaterial;
-        material.color = this.baseColor.clone().multiplyScalar(this.settings.activeStarColorMultiplier);
+      if (this.isOutsideCentralBulge() && Math.random() < this.settings.activationChance * deltaTime) {
+        this.activate(Date.now() / 1000);
       }
     } else if (this.isActive) {
       // Check for dormancy
       if (Math.random() < this.settings.deactivationChance * deltaTime) {
-        this.isActive = false;
-        this.isEmitting = false;
-        this.activationTime = null;
-        this.hasDormantPlanet = true;
-        
-        // Reset scale and remove light
-        this.mesh.scale.set(1, 1, 1);
-        this.removeLight();
-        
-        // Reset color to normal
-        const material = this.mesh.material as THREE.MeshBasicMaterial;
-        material.color.copy(this.baseColor);
+        this.deactivate();
       }
-      
+
       // Update emission timer for active stars
       this.emissionTimer -= deltaTime;
       if (this.emissionTimer <= 0) {
-        // Only emit if not in central bulge (too much radiation)
-        // Reuse distance calculation from activation check
-        const dx = this.position.x - this.galaxyCenter.x;
-        const dz = this.position.z - this.galaxyCenter.z;
-        const distanceFromCenter = Math.sqrt(dx * dx + dz * dz);
-        if (distanceFromCenter >= this.settings.minDistanceFromCenter) {
+        if (this.isOutsideCentralBulge()) {
           this.isEmitting = true;
         }
         this.emissionTimer = this.emissionInterval;
       }
     }
+  }
+
+  /**
+   * Transition a star to an active civilization, with all visual side
+   * effects. Shared by the per-frame update and sim-LOD catch-up, so both
+   * paths produce identical state.
+   */
+  activate(activationTimestamp: number): void {
+    this.isActive = true;
+    this.activationTime = activationTimestamp;
+    this.emissionTimer = 0; // Emit first wave immediately
+
+    // Make active stars larger and add bright light
+    this.mesh.scale.set(this.settings.activeStarScale, this.settings.activeStarScale, this.settings.activeStarScale);
+    this.addLight(); // Create light only when active
+
+    // Brighten color for active stars
+    const material = this.mesh.material as THREE.MeshBasicMaterial;
+    material.color = this.baseColor.clone().multiplyScalar(this.settings.activeStarColorMultiplier);
+  }
+
+  /**
+   * Transition an active star to a dormant planet, with all visual side
+   * effects. Shared by the per-frame update and sim-LOD catch-up.
+   */
+  deactivate(): void {
+    this.isActive = false;
+    this.isEmitting = false;
+    this.activationTime = null;
+    this.hasDormantPlanet = true;
+
+    // Reset scale and remove light
+    this.mesh.scale.set(1, 1, 1);
+    this.removeLight();
+
+    // Reset color to normal
+    const material = this.mesh.material as THREE.MeshBasicMaterial;
+    material.color.copy(this.baseColor);
+  }
+
+  /** Apply the aging fade to the star's material based on current age. */
+  refreshAgingVisual(): void {
+    const lifeFraction = this.age / this.lifetime;
+    if (lifeFraction > this.settings.starAgingThreshold) {
+      const fadeFactor = 1 - (lifeFraction - this.settings.starAgingThreshold) * this.settings.starAgingFadeFactor;
+      (this.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(this.settings.starMinAgingOpacity, fadeFactor * this.settings.clearOpacity);
+    }
+  }
+
+  /** Central-bulge stars never activate or emit (too much radiation). */
+  isOutsideCentralBulge(): boolean {
+    const dx = this.position.x - this.galaxyCenter.x;
+    const dz = this.position.z - this.galaxyCenter.z;
+    return Math.sqrt(dx * dx + dz * dz) >= this.settings.minDistanceFromCenter;
   }
   
   consumeEmission(): boolean {
