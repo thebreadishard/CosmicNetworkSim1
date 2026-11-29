@@ -25,13 +25,17 @@ export class Star {
   isObscured: boolean; // Currently in dust cloud
   galaxyIndex: number; // Index into NetworkManager.lastGalaxies (for sim-level LOD)
   settings: SimulationSettings;
+  // Distance (world units) beyond which a civilization can thrive; per-galaxy
+  // override for the catalog view, falls back to settings.minDistanceFromCenter
+  private minLifeDistance: number;
 
-  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings, galaxyIndex: number = 0) {
+  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings, galaxyIndex: number = 0, minDistanceFromCenter?: number) {
     this.id = Star.nextId++;
     this.position = position;
     this.galaxyCenter = galaxyCenter.clone();
     this.settings = settings || new SimulationSettings();
     this.galaxyIndex = galaxyIndex;
+    this.minLifeDistance = minDistanceFromCenter ?? this.settings.minDistanceFromCenter;
     this.color = this.generateStarColor(colorProfile);
     this.baseColor = this.color.clone(); // Store original color
     this.mesh = this.createStarMesh();
@@ -239,7 +243,7 @@ export class Star {
   isOutsideCentralBulge(): boolean {
     const dx = this.position.x - this.galaxyCenter.x;
     const dz = this.position.z - this.galaxyCenter.z;
-    return Math.sqrt(dx * dx + dz * dz) >= this.settings.minDistanceFromCenter;
+    return Math.sqrt(dx * dx + dz * dz) >= this.minLifeDistance;
   }
   
   consumeEmission(): boolean {
