@@ -435,7 +435,7 @@ export class NetworkManager {
       if (this.simLod.isDormant(star.galaxyIndex)) continue;
       star.update(deltaTime);
       if (star.consumeEmission()) {
-        const wave = new RadioWave(star, this.settings);
+        const wave = new RadioWave(star, this.settings, this.lastGalaxies[star.galaxyIndex]?.config?.rotation);
         this.addWave(wave);
       }
 
@@ -500,11 +500,7 @@ export class NetworkManager {
       wave.update(deltaTime);
       if (!wave.isActive) {
         // Properly dispose of Three.js resources
-        if (wave.line) {
-          wave.line.geometry.dispose();
-          (wave.line.material as THREE.Material).dispose();
-          if (wave.line.parent) this.scene.remove(wave.line);
-        }
+        wave.dispose(this.scene);
         this.waves.splice(i, 1);
       }
     }
@@ -588,7 +584,8 @@ export class NetworkManager {
   addWave(wave: RadioWave) {
     this.waves.push(wave);
     this.scene.add(wave.line);
-    wave.line.visible = this.showWaves;
+    this.scene.add(wave.mesh);
+    wave.setVisible(this.showWaves);
   }
 
   /**
@@ -761,11 +758,7 @@ export class NetworkManager {
       }
     }
     for (const wave of this.waves) {
-      if (wave.line) {
-        wave.line.geometry.dispose();
-        (wave.line.material as THREE.Material).dispose();
-        if (wave.line.parent) this.scene.remove(wave.line);
-      }
+      wave.dispose(this.scene);
     }
     for (const conn of this.connections) {
       if (conn.line) {

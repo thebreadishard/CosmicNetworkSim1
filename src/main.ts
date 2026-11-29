@@ -516,7 +516,7 @@ class CosmicNetworkSimulator {
 
   private updateWaveVisibility(): void {
     this.networkManager.radioWaves.forEach(wave => {
-      wave.line.visible = this.showWaves;
+      wave.setVisible(this.showWaves);
     });
   }
 
