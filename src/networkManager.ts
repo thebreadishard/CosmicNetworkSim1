@@ -26,7 +26,7 @@ export class NetworkManager {
   private simLod = new SimLod();
   // Stars waiting for their time-debt catch-up, processed within a per-frame
   // budget so returning to a galaxy never hitches.
-  private catchUpQueue: Array<{ star: Star; debt: number; wallDebt: number }> = [];
+  private catchUpQueue: Array<{ star: Star; debt: number }> = [];
   // Keep last generated galaxy configs so dust generation can align with arms
   private lastGalaxies: Array<{
     center: Vector3;
@@ -105,6 +105,8 @@ export class NetworkManager {
     // Fresh galaxies start active with no time debt; drop pending catch-ups
     this.simLod.reset(this.activeGalaxyConfigs.length);
     this.catchUpQueue.length = 0;
+    // Fresh sim clock: old activation timestamps are gone with the stars
+    this.simTime = 0;
 
     // Connection scale follows the active set's reference galaxy (first
     // config; the catalog mapper puts the Milky Way first).
@@ -437,7 +439,15 @@ export class NetworkManager {
     }
   }
 
-  update(deltaTime: number, camera?: PerspectiveCamera, timeScale: number = 1) {
+  // Sim clock (seconds of simulated time, speed-slider scaled) that drives
+  // activation timestamps and handshake pacing (issue #37): wall-clock time
+  // kept running while paused, so handshakes could complete across a pause.
+  private simTime: number = 0;
+
+  update(deltaTime: number, camera?: PerspectiveCamera) {
+    // deltaTime already includes the speed slider (main.ts scales it), so
+    // simTime is true simulated time (issue #37).
+    this.simTime += deltaTime;
     // Sim-level LOD: decide per galaxy whether it simulates this frame
     // (O(galaxies): one projection per galaxy) and start catch-up for
     // galaxies that returned to view with a time debt.
@@ -449,7 +459,7 @@ export class NetworkManager {
         this.settings.galaxyGlowPixelThreshold
       );
       for (const { index, debt } of returned) {
-        this.queueCatchUp(index, debt, timeScale);
+        this.queueCatchUp(index, debt);
       }
       this.processCatchUp();
     }
@@ -459,7 +469,7 @@ export class NetworkManager {
       // Dormant galaxies do not simulate; their state is frozen and their
       // time debt is repaid via catchUpStar when they return to view.
       if (this.simLod.isDormant(star.galaxyIndex)) continue;
-      star.update(deltaTime);
+      star.update(deltaTime, this.simTime);
       if (star.consumeEmission()) {
         const wave = new RadioWave(
           star,
@@ -560,7 +570,7 @@ export class NetworkManager {
 
     // Check for two-way handshake between active stars using spatial grid
     // Both stars must have had enough time for their signals to reach the other and return
-    const currentTime = Date.now() / 1000;
+    const currentTime = this.simTime;
     const checkedPairs = new Set<string>();
     
     for (const starA of activeStars) {
@@ -632,13 +642,10 @@ export class NetworkManager {
    * with a time debt (issue #3). One O(stars) pass per returning galaxy —
    * rare, and the work itself is budgeted per frame in processCatchUp.
    */
-  private queueCatchUp(galaxyIndex: number, debt: number, timeScale: number): void {
-    // wallDebt: the same span expressed in wall-clock seconds, so backdated
-    // activationTime values (a wall-clock field) cover the right interval.
-    const wallDebt = timeScale > 0 ? debt / timeScale : debt;
+  private queueCatchUp(galaxyIndex: number, debt: number): void {
     for (const star of this.stars) {
       if (star.galaxyIndex === galaxyIndex) {
-        this.catchUpQueue.push({ star, debt, wallDebt });
+        this.catchUpQueue.push({ star, debt });
       }
     }
   }
@@ -650,7 +657,7 @@ export class NetworkManager {
     while (this.catchUpQueue.length > 0 && performance.now() - start < CATCH_UP_BUDGET_MS) {
       const entry = this.catchUpQueue.pop();
       if (!entry) break;
-      this.catchUpStar(entry.star, entry.debt, entry.wallDebt);
+      this.catchUpStar(entry.star, entry.debt);
     }
   }
 
@@ -663,7 +670,7 @@ export class NetworkManager {
    * (waves, connections) are intentionally not reconstructed: the network
    * grows live from the repaid state.
    */
-  private catchUpStar(star: Star, debt: number, wallDebt: number): void {
+  private catchUpStar(star: Star, debt: number): void {
     // The star may have died and been removed from the scene after its
     // catch-up entry was queued; skip disposed stars.
     if (!star.mesh.parent) return;
@@ -685,9 +692,9 @@ export class NetworkManager {
         // P(activate) = 1 - (1 - chance*dt)^(debt/dt) ≈ 1 - exp(-chance*debt)
         if (Math.random() < 1 - Math.exp(-this.settings.activationChance * debt)) {
           // Activation happened somewhere during the debt, so activationTime
-          // (wall-clock) lands within it; round-trip handshake timings stay
-          // plausible.
-          star.activate(Date.now() / 1000 - Math.random() * wallDebt);
+          // (sim-clock, issue #37) lands within it; round-trip handshake
+          // timings stay plausible.
+          star.activate(this.simTime - Math.random() * debt);
         }
       }
     } else if (Math.random() < 1 - Math.exp(-this.settings.deactivationChance * debt)) {
