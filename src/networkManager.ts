@@ -47,8 +47,10 @@ export class NetworkManager {
   // visually a fraction of the galaxy in both views, and the handshake
   // (2*distance/waveSpeed) paces connections identically in relative terms.
   // settings.maxConnectionDistance always reads the procedural reference
-  // config, so this is 1 for the procedural view.
+  // config, so this is 1 for the procedural view. Precomputed so wave
+  // creation and the handshake share one expression.
   private waveSpeedScale: number;
+  private scaledWaveSpeed: number;
 
   // Spatial partitioning for performance
   private waveGrid: SpatialGrid<RadioWave>;
@@ -66,6 +68,7 @@ export class NetworkManager {
     this.settings.sanitize();
     this.maxConnectionDistance = this.settings.maxConnectionDistance;
     this.waveSpeedScale = 1;
+    this.scaledWaveSpeed = this.settings.waveSpeed;
     
     // Initialize spatial grids with appropriate cell sizes
     // Wave grid: cell size = max wave radius * 2 for efficient intersection checks
@@ -114,6 +117,7 @@ export class NetworkManager {
     // wave expansion and connection pacing match the procedural relative
     // speed.
     this.waveSpeedScale = this.maxConnectionDistance / this.settings.maxConnectionDistance;
+    this.scaledWaveSpeed = this.settings.waveSpeed * this.waveSpeedScale;
     // Recreate the star grid so its cell size tracks the connection distance
     this.starGrid = new SpatialGrid<Star>(
       this.maxConnectionDistance,
@@ -467,7 +471,7 @@ export class NetworkManager {
           Math.min(this.settings.waveMaxRadius, this.maxConnectionDistance),
           // View-scaled speed (issue #28) so relative expansion matches
           // the procedural view.
-          this.settings.waveSpeed * this.waveSpeedScale
+          this.scaledWaveSpeed
         );
         this.addWave(wave);
       }
@@ -582,7 +586,7 @@ export class NetworkManager {
         // Calculate time needed for signal to travel to other star and back (2x distance)
         // using the view-scaled wave speed (issue #28) so handshake pacing
         // matches the visible wave front in both views.
-        const timeForRoundTrip = (2 * distance) / (this.settings.waveSpeed * this.waveSpeedScale);
+        const timeForRoundTrip = (2 * distance) / this.scaledWaveSpeed;
         
         // Check if both stars have been active long enough
         if (starA.activationTime === null || starB.activationTime === null) continue;
