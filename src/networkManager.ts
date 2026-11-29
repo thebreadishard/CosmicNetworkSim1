@@ -2,6 +2,7 @@ import { Scene, Vector3, PerspectiveCamera } from 'three';
 import * as THREE from 'three';
 import { Star, RadioWave, Connection, DustCloud } from './entities';
 import { SimLod, CATCH_UP_BUDGET_MS, NOMINAL_STEP_SECONDS } from './simLod';
+import { updateConnectionVisibility } from './connectionLod';
 import { SimulationSettings, GalaxyConfig } from './settings';
 import { buildCatalogGalaxyConfigs } from './catalog/localGroup';
 import { SpatialGrid } from './spatialGrid';
@@ -426,6 +427,9 @@ export class NetworkManager {
         this.queueCatchUp(index, debt, timeScale);
       }
       this.processCatchUp();
+      // Rendering-only cull of connection lines that are too small on
+      // screen to distinguish (issue #19).
+      updateConnectionVisibility(this.connections, camera, this.settings.connectionPixelThreshold);
     }
 
     // Update stars and emit waves when stars trigger emissions

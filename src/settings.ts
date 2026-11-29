@@ -202,6 +202,12 @@ export class SimulationSettings {
   // Galaxy Glow (far-zoom sprite fallback)
   galaxyGlowPixelThreshold: number = 60; // Show glow sprite while galaxy's on-screen radius is below this many pixels; 0 disables
 
+  // Connection lines are culled while their on-screen length is below this
+  // many pixels (issue #19); 0 disables. Pixels, not world units. Default
+  // calibrated by zoom-out sweep: near the sim-LOD pause point (galaxy glow
+  // threshold) line clusters read as speckle, not as legible links.
+  connectionPixelThreshold: number = 10;
+
   // Catalog view (issue #4): render Local Group catalog galaxies instead of
   // the procedural ones. Off by default; applied on next Reset.
   catalogView: boolean = false;
@@ -409,6 +415,7 @@ export class SimulationSettings {
     this.spiralArmWidthMultiplier = Math.max(0.01, this.spiralArmWidthMultiplier);
     this.dustCloudArmWidthMultiplier = Math.max(0.01, this.dustCloudArmWidthMultiplier);
     this.galaxyGlowPixelThreshold = Math.max(0, this.galaxyGlowPixelThreshold);
+    this.connectionPixelThreshold = Math.max(0, this.connectionPixelThreshold);
     this.cameraInitialHeight = Math.max(10, this.cameraInitialHeight);
     this.cameraFOV = Math.max(10, Math.min(120, this.cameraFOV));
     this.cameraNear = Math.max(0.01, this.cameraNear);
