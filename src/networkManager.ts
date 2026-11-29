@@ -175,12 +175,18 @@ export class NetworkManager {
     // If we have lastGalaxies recorded, place clouds aligned to their arms
     if (this.lastGalaxies && this.lastGalaxies.length > 0) {
       for (const g of this.lastGalaxies) {
-        const perG = Math.max(4, Math.floor(count / (this.lastGalaxies.length || 1)));
+        // Catalog configs carry their own GMC population (issue #29);
+        // otherwise the global count is split across the galaxies.
+        const perG = g.config?.dustCloudCount ?? Math.max(4, Math.floor(count / (this.lastGalaxies.length || 1)));
+        if (perG <= 0) continue;
         // Use per-galaxy config if available
         const twist = g.config?.armCurveFactor ?? this.settings.armCurveFactor;
         const armWidthFactor = g.config?.armWidthFactor ?? this.settings.armWidthFactor;
         const armWidth = armWidthFactor * (g.radius * this.settings.dustCloudArmWidthMultiplier);
         const diskThickness = g.config?.diskThickness ?? this.settings.diskThickness;
+        // Same relative cloud size as the procedural view (issue #29); the
+        // blocking radius is the same value, so visuals and mechanics agree.
+        const radiusScale = g.config?.dustCloudRadiusScale ?? 1;
 
         for (let a = 0; a < g.arms; a++) {
           for (let s = 0; s < Math.ceil(perG / g.arms); s++) {
@@ -206,7 +212,7 @@ export class NetworkManager {
               g.center.z + localPos.z
             );
 
-            const rad = this.settings.dustCloudMinRadius + Math.random() * this.settings.dustCloudRadiusRange;
+            const rad = (this.settings.dustCloudMinRadius + Math.random() * this.settings.dustCloudRadiusRange) * radiusScale;
             const cloud = new DustCloud(cloudPos, rad);
             this.dustClouds.push(cloud);
             this.dustGrid.insert(cloud.position, cloud);
