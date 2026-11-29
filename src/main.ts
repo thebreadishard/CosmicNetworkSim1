@@ -580,6 +580,10 @@ class CosmicNetworkSimulator {
     // Far-zoom galaxy glow sprites (visibility only; no allocations)
     this.galaxyGlow?.update(this.camera);
 
+    // Connection-line pixel cull (visibility only): must run outside the
+    // pause gate so lines also hide while paused or after the sim ended.
+    this.networkManager.updateConnectionLod(this.camera);
+
     // Render
     this.renderer.render(this.scene, this.camera);
   }

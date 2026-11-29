@@ -427,9 +427,6 @@ export class NetworkManager {
         this.queueCatchUp(index, debt, timeScale);
       }
       this.processCatchUp();
-      // Rendering-only cull of connection lines that are too small on
-      // screen to distinguish (issue #19).
-      updateConnectionVisibility(this.connections, camera, this.settings.connectionPixelThreshold);
     }
 
     // Update stars and emit waves when stars trigger emissions
@@ -744,6 +741,15 @@ export class NetworkManager {
 
   get radioWaves() {
     return this.waves;
+  }
+
+  /**
+   * Rendering-only cull of connection lines too small to distinguish on
+   * screen (issue #19). Called from the render loop every frame — including
+   * while the simulation is paused — so visibility always tracks the camera.
+   */
+  updateConnectionLod(camera: PerspectiveCamera): void {
+    updateConnectionVisibility(this.connections, camera, this.settings.connectionPixelThreshold);
   }
 
   /**
