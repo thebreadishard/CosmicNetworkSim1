@@ -98,6 +98,19 @@ const RADIUS_CLAMP_KPC: Record<'spiral' | 'ellipsoid' | 'irregular' | 'ufd', [nu
   ufd: [0.4, 1],
 };
 
+// Curated morphology details the catalog does not carry (arm counts, disk
+// size where `dim` is absent). The Milky Way is a barred spiral with four
+// arms (Scutum-Centaurus and Perseus dominant, Sagittarius-Carina and Norma
+// weaker); with the hash-default of 2 wide arms it rendered as one blob.
+const CURATED_MORPHOLOGY: Record<string, {
+  arms?: number;
+  armWidthFactor?: number;
+  radiusKpc?: number;
+  centralBulgeFraction?: number;
+}> = {
+  MilkyWay: { arms: 4, armWidthFactor: 3.5, radiusKpc: 15, centralBulgeFraction: 0.2 },
+};
+
 /**
  * Classify a catalog morphology string into a rendered shape.
  * Examples from the catalog: "SAb II", "SABbc I-II", "SBm V", "IBm V-VI",
@@ -186,8 +199,9 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
     const distanceKpc =
       curDist ?? SUBGROUP_DISTANCE_KPC[props.sub ?? ''] ?? DEFAULT_DISTANCE_KPC;
 
-    // Milky Way sits at the origin; keep a usable disk radius for rendering.
-    const majorArcmin = props.id === 'MilkyWay' ? 620 : parseMajorAxisArcmin(props.dim);
+    // Milky Way sits at the origin (distance 0 gives no usable radius; the
+    // curated morphology table supplies its disk size).
+    const majorArcmin = parseMajorAxisArcmin(props.dim);
 
     // Axis ratio from "WxH": visual inclination proxy (catalog has no 3D
     // inclination). Round shapes get a mild default flattening.
@@ -239,12 +253,13 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
   const configs: GalaxyConfig[] = [];
   for (let i = 0; i < mapped.length; i++) {
     const g = mapped[i];
+    const curated = CURATED_MORPHOLOGY[g.id];
     const dir = skyDirection(g.raDeg, g.decDeg);
     const distUnits = g.distanceKpc * KPC_TO_WORLD_UNITS;
     const center = dir.multiplyScalar(distUnits);
 
     const clampKpc = g.ufd ? RADIUS_CLAMP_KPC.ufd : RADIUS_CLAMP_KPC[g.shape];
-    const radiusKpc = clamp(
+    const radiusKpc = curated?.radiusKpc ?? clamp(
       (g.distanceKpc * (g.majorArcmin / 2)) / ARCMIN_PER_RADIAN,
       clampKpc[0],
       clampKpc[1]
@@ -259,10 +274,10 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
     configs.push({
       position: { x: center.x, y: center.y, z: center.z },
       radius,
-      arms: g.shape === 'spiral' ? 2 + Math.floor(stableHash01(g.id) * 2) : 0,
+      arms: curated?.arms ?? (g.shape === 'spiral' ? 2 + Math.floor(stableHash01(g.id) * 2) : 0),
       armCurveFactor: 5,
-      armWidthFactor: 5.5,
-      centralBulgeFraction: g.shape === 'spiral' ? 0.15 : 0,
+      armWidthFactor: curated?.armWidthFactor ?? 5.5,
+      centralBulgeFraction: curated?.centralBulgeFraction ?? (g.shape === 'spiral' ? 0.15 : 0),
       ageProfile: g.shape === 'irregular' ? 'young' : g.shape === 'ellipsoid' ? 'old' : 'middle-aged',
       starCount: counts[i],
       // Inclination from projected axis ratio; azimuth from sky position.
