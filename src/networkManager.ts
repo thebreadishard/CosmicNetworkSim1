@@ -43,6 +43,15 @@ export class NetworkManager {
   // so the connection scale must follow the view, not the global setting.
   private maxConnectionDistance: number;
 
+  // Wave speed scaled by the same view factor (issue #28): waves are
+  // visually a fraction of the galaxy in both views, and the handshake
+  // (2*distance/waveSpeed) paces connections identically in relative terms.
+  // settings.maxConnectionDistance always reads the procedural reference
+  // config, so this is 1 for the procedural view. Precomputed so wave
+  // creation and the handshake share one expression.
+  private waveSpeedScale: number;
+  private scaledWaveSpeed: number;
+
   // Spatial partitioning for performance
   private waveGrid: SpatialGrid<RadioWave>;
   private dustGrid: SpatialGrid<DustCloud>;
@@ -58,6 +67,8 @@ export class NetworkManager {
     this.settings = settings ?? new SimulationSettings();
     this.settings.sanitize();
     this.maxConnectionDistance = this.settings.maxConnectionDistance;
+    this.waveSpeedScale = 1;
+    this.scaledWaveSpeed = this.settings.waveSpeed;
     
     // Initialize spatial grids with appropriate cell sizes
     // Wave grid: cell size = max wave radius * 2 for efficient intersection checks
@@ -101,6 +112,12 @@ export class NetworkManager {
     this.maxConnectionDistance =
       reference.armWidthFactor * reference.radius *
       this.settings.spiralArmWidthMultiplier * 0.4;
+    // Same view factor drives wave speed (issue #28): procedural configs
+    // give 1, the catalog's smaller reference galaxy scales speed down so
+    // wave expansion and connection pacing match the procedural relative
+    // speed.
+    this.waveSpeedScale = this.maxConnectionDistance / this.settings.maxConnectionDistance;
+    this.scaledWaveSpeed = this.settings.waveSpeed * this.waveSpeedScale;
     // Recreate the star grid so its cell size tracks the connection distance
     this.starGrid = new SpatialGrid<Star>(
       this.maxConnectionDistance,
@@ -451,7 +468,10 @@ export class NetworkManager {
           // Waves cannot connect anything beyond maxConnectionDistance
           // (updateConnections skips those pairs), so cap the front there;
           // in catalog view this is far smaller than waveMaxRadius.
-          Math.min(this.settings.waveMaxRadius, this.maxConnectionDistance)
+          Math.min(this.settings.waveMaxRadius, this.maxConnectionDistance),
+          // View-scaled speed (issue #28) so relative expansion matches
+          // the procedural view.
+          this.scaledWaveSpeed
         );
         this.addWave(wave);
       }
@@ -564,7 +584,9 @@ export class NetworkManager {
         if (distance > this.maxConnectionDistance) continue;
         
         // Calculate time needed for signal to travel to other star and back (2x distance)
-        const timeForRoundTrip = (2 * distance) / this.settings.waveSpeed;
+        // using the view-scaled wave speed (issue #28) so handshake pacing
+        // matches the visible wave front in both views.
+        const timeForRoundTrip = (2 * distance) / this.scaledWaveSpeed;
         
         // Check if both stars have been active long enough
         if (starA.activationTime === null || starB.activationTime === null) continue;
