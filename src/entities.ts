@@ -326,7 +326,8 @@ export class RadioWave {
     star: Star,
     settings?: SimulationSettings,
     galaxyRotation?: { x: number; y: number; z: number },
-    maxRadius?: number
+    maxRadius?: number,
+    speed?: number
   ) {
     this.star = star;
     this.origin = star.position.clone();
@@ -336,7 +337,9 @@ export class RadioWave {
     // (updateConnections skips anything farther), so expanding beyond it is
     // invisible in gameplay; callers pass the clamped value.
     this.maxRadius = maxRadius ?? this.settings.waveMaxRadius;
-    this.speed = this.settings.waveSpeed;
+    // Speed is the view-scaled wave speed (issue #28); default keeps the
+    // procedural view reading settings.waveSpeed directly.
+    this.speed = speed ?? this.settings.waveSpeed;
     this.isActive = true;
     this.line = this.createWaveLine(galaxyRotation);
     this.mesh = this.createWaveSphere();
