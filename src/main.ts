@@ -36,6 +36,8 @@ class CosmicNetworkSimulator {
   private validationSetup: boolean = false; // Track if validation listeners are attached
   private galaxyGlow: GalaxyGlowLayer | null = null;
   private backgroundStars: THREE.Points | null = null;
+  // View the camera was preset for, so Reset only reframes on a view switch
+  private lastCatalogView: boolean = false;
 
   constructor() {
     this.clock = new THREE.Clock();
@@ -44,15 +46,19 @@ class CosmicNetworkSimulator {
     this.showWaves = true;
     this.showSupernovae = true;
     this.hasSimulationStarted = false;
-    this.scene = this.createScene();
-    this.camera = this.createCamera();
+    // Boot applies saved settings (same contract as Reset), so e.g. the
+    // catalog view persists across app restarts.
+    const bootSettings = SimulationSettings.load();
+    bootSettings.sanitize();
+    this.scene = this.createScene(bootSettings);
+    this.camera = this.createCamera(bootSettings);
     this.renderer = this.createRenderer();
-    this.controls = this.createControls();
-    this.networkManager = new NetworkManager(this.scene);
-    
+    this.controls = this.createControls(bootSettings);
+    this.networkManager = new NetworkManager(this.scene, bootSettings);
+
     // Create flash overlay
     this.flashOverlay = this.createFlashOverlay();
-    
+
     // Set supernova callback
     this.networkManager.onSupernovaFlash = () => this.triggerFlash();
 
@@ -61,15 +67,10 @@ class CosmicNetworkSimulator {
     this.networkManager.initializeGalaxy();
     this.networkManager.generateDustClouds(this.networkManager.settings.initialDustCloudCount);
     this.rebuildGalaxyGlow();
-    // Position camera using settings
-    const armPos = this.networkManager.getArmPosition?.(0, 0, this.networkManager.settings.cameraInitialArmPosition);
-    if (armPos) {
-      this.camera.position.set(armPos.x, this.networkManager.settings.cameraInitialHeight, armPos.z);
-      this.camera.lookAt(armPos.x, 0, armPos.z);
-      this.controls.target.set(armPos.x, 0, armPos.z);
-      this.controls.update();
-    }
-    
+    // Position the camera for the active view (catalog group or procedural arm)
+    this.lastCatalogView = bootSettings.catalogView;
+    this.applyViewCameraPreset(bootSettings.catalogView);
+
     this.setupControls();
     this.cacheStatsElements();
     window.addEventListener('resize', () => this.onWindowResize());
@@ -86,13 +87,13 @@ class CosmicNetworkSimulator {
     this.statsElements.simPaused = document.getElementById('sim-paused');
   }
 
-  private createScene(): THREE.Scene {
+  private createScene(settings: SimulationSettings): THREE.Scene {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000510);
 
-    // Add starfield background (defaults at boot; rebuilt from saved settings on reset)
-    this.addStarField(scene, new SimulationSettings());
-    
+    // Add starfield background from the boot settings
+    this.addStarField(scene, settings);
+
     return scene;
   }
 
@@ -130,8 +131,7 @@ class CosmicNetworkSimulator {
     this.addStarField(this.scene, settings);
   }
 
-  private createCamera(): THREE.PerspectiveCamera {
-    const settings = new SimulationSettings();
+  private createCamera(settings: SimulationSettings): THREE.PerspectiveCamera {
     const camera = new THREE.PerspectiveCamera(
       settings.cameraFOV,
       window.innerWidth / window.innerHeight,
@@ -156,8 +156,7 @@ class CosmicNetworkSimulator {
     return renderer;
   }
 
-  private createControls(): OrbitControls {
-    const settings = new SimulationSettings();
+  private createControls(settings: SimulationSettings): OrbitControls {
     const controls = new OrbitControls(this.camera, this.renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = settings.controlsDampingFactor;
@@ -417,10 +416,11 @@ class CosmicNetworkSimulator {
       if (settings.hasOwnProperty(key)) {
         const input = document.getElementById(`set-${key}`) as HTMLInputElement;
         if (input) {
-          const value = (settings as unknown as Record<string, string | number>)[key];
-          
-          // Only load simple types (string/number) - skip complex objects
-          if (typeof value === 'number' || typeof value === 'string') {
+          const value = (settings as unknown as Record<string, string | number | boolean>)[key];
+
+          if (input.type === 'checkbox') {
+            input.checked = value === true;
+          } else if (typeof value === 'number' || typeof value === 'string') {
             if (input.type === 'color') {
               input.value = value.toString();
             } else {
@@ -449,8 +449,12 @@ class CosmicNetworkSimulator {
       if (settings.hasOwnProperty(key)) {
         const input = document.getElementById(`set-${key}`) as HTMLInputElement;
         if (input) {
-          const value = input.type === 'color' ? input.value : parseFloat(input.value);
-          (settings as unknown as Record<string, string | number>)[key] = value;
+          if (input.type === 'checkbox') {
+            (settings as unknown as Record<string, string | number | boolean>)[key] = input.checked;
+          } else {
+            const value = input.type === 'color' ? input.value : parseFloat(input.value);
+            (settings as unknown as Record<string, string | number>)[key] = value;
+          }
         }
       }
     }
@@ -512,7 +516,7 @@ class CosmicNetworkSimulator {
 
   private updateWaveVisibility(): void {
     this.networkManager.radioWaves.forEach(wave => {
-      wave.line.visible = this.showWaves;
+      wave.setVisible(this.showWaves);
     });
   }
 
@@ -612,6 +616,13 @@ class CosmicNetworkSimulator {
     this.networkManager.generateDustClouds(saved.initialDustCloudCount);
     this.rebuildGalaxyGlow();
 
+    // On a view switch (procedural <-> catalog), move the camera to a preset
+    // that frames the new content; within the same view, keep the camera.
+    if (saved.catalogView !== this.lastCatalogView) {
+      this.applyViewCameraPreset(saved.catalogView);
+      this.lastCatalogView = saved.catalogView;
+    }
+
     // Reset clock and flags
     this.clock = new THREE.Clock();
     this.hasSimulationStarted = false;
@@ -634,6 +645,25 @@ class CosmicNetworkSimulator {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  /**
+   * Camera preset framing the active view: the whole Local Group in catalog
+   * view (Milky Way at the origin), or the procedural reference galaxy's arm.
+   */
+  private applyViewCameraPreset(catalogView: boolean): void {
+    if (catalogView) {
+      this.camera.position.set(0, 900, 2400);
+      this.controls.target.set(0, 0, 0);
+    } else {
+      const armPos = this.networkManager.getArmPosition?.(0, 0, this.networkManager.settings.cameraInitialArmPosition);
+      if (armPos) {
+        this.camera.position.set(armPos.x, this.networkManager.settings.cameraInitialHeight, armPos.z);
+        this.controls.target.set(armPos.x, 0, armPos.z);
+      }
+    }
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
   }
 }
 

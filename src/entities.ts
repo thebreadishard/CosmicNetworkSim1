@@ -25,13 +25,17 @@ export class Star {
   isObscured: boolean; // Currently in dust cloud
   galaxyIndex: number; // Index into NetworkManager.lastGalaxies (for sim-level LOD)
   settings: SimulationSettings;
+  // Distance (world units) beyond which a civilization can thrive; per-galaxy
+  // override for the catalog view, falls back to settings.minDistanceFromCenter
+  private minLifeDistance: number;
 
-  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings, galaxyIndex: number = 0) {
+  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings, galaxyIndex: number = 0, minDistanceFromCenter?: number) {
     this.id = Star.nextId++;
     this.position = position;
     this.galaxyCenter = galaxyCenter.clone();
     this.settings = settings || new SimulationSettings();
     this.galaxyIndex = galaxyIndex;
+    this.minLifeDistance = minDistanceFromCenter ?? this.settings.minDistanceFromCenter;
     this.color = this.generateStarColor(colorProfile);
     this.baseColor = this.color.clone(); // Store original color
     this.mesh = this.createStarMesh();
@@ -239,7 +243,7 @@ export class Star {
   isOutsideCentralBulge(): boolean {
     const dx = this.position.x - this.galaxyCenter.x;
     const dz = this.position.z - this.galaxyCenter.z;
-    return Math.sqrt(dx * dx + dz * dz) >= this.settings.minDistanceFromCenter;
+    return Math.sqrt(dx * dx + dz * dz) >= this.minLifeDistance;
   }
   
   consumeEmission(): boolean {
@@ -288,6 +292,17 @@ export class Star {
   }
 }
 
+// Shared unit-sphere geometry for all radio-wave shells; never disposed
+// per wave. The shell is the 3D wave front: radio waves expand spherically,
+// so stars above/below the galaxy plane are reached too.
+let waveSphereGeometry: THREE.SphereGeometry | null = null;
+// Shell opacity relative to the ring's waveOpacity setting; kept low so
+// overlapping additive shells do not blow out.
+const WAVE_SHELL_OPACITY_FACTOR = 0.2;
+// Ring opacity relative to the waveOpacity setting; lower than the shell's
+// base so the thin bright ring line does not dominate the bubbles.
+const RING_OPACITY_FACTOR = 0.75;
+
 /**
  * Represents an expanding radio wave from a star
  */
@@ -298,25 +313,35 @@ export class RadioWave {
   maxRadius: number;
   speed: number;
   line: THREE.Line;
+  mesh: THREE.Mesh;
   isActive: boolean;
   settings: SimulationSettings;
 
-  constructor(star: Star, settings?: SimulationSettings) {
+  constructor(
+    star: Star,
+    settings?: SimulationSettings,
+    galaxyRotation?: { x: number; y: number; z: number },
+    maxRadius?: number
+  ) {
     this.star = star;
     this.origin = star.position.clone();
     this.radius = 0;
     this.settings = settings || new SimulationSettings();
-    this.maxRadius = this.settings.waveMaxRadius;
+    // A wave can only ever connect stars within maxConnectionDistance
+    // (updateConnections skips anything farther), so expanding beyond it is
+    // invisible in gameplay; callers pass the clamped value.
+    this.maxRadius = maxRadius ?? this.settings.waveMaxRadius;
     this.speed = this.settings.waveSpeed;
     this.isActive = true;
-    this.line = this.createWaveLine();
+    this.line = this.createWaveLine(galaxyRotation);
+    this.mesh = this.createWaveSphere();
   }
 
-  private createWaveLine(): THREE.Line {
+  private createWaveLine(galaxyRotation?: { x: number; y: number; z: number }): THREE.Line {
     // Create circle geometry with just the outer edge
     const segments = this.settings.waveSegments;
     const points: THREE.Vector3[] = [];
-    
+
     for (let i = 0; i <= segments; i++) {
       const theta = (i / segments) * Math.PI * 2;
       points.push(new THREE.Vector3(
@@ -325,32 +350,73 @@ export class RadioWave {
         Math.sin(theta)
       ));
     }
-    
+
     const geometry = new THREE.BufferGeometry().setFromPoints(points);
     const material = new THREE.LineBasicMaterial({
       color: this.settings.waveColor,
       transparent: true,
-      opacity: this.settings.waveOpacity
+      opacity: this.settings.waveOpacity * RING_OPACITY_FACTOR
     });
     const line = new THREE.Line(geometry, material);
     line.position.copy(this.origin);
+    // The ring is the wave front's equator in the galaxy's disk plane, so a
+    // tilted galaxy shows circular rings when viewed face-on.
+    if (galaxyRotation) {
+      line.rotation.set(galaxyRotation.x, galaxyRotation.y, galaxyRotation.z);
+    }
     return line;
+  }
+
+  private createWaveSphere(): THREE.Mesh {
+    if (!waveSphereGeometry) {
+      waveSphereGeometry = new THREE.SphereGeometry(1, 24, 16);
+    }
+    const material = new THREE.MeshBasicMaterial({
+      color: this.settings.waveColor,
+      transparent: true,
+      opacity: this.settings.waveOpacity * WAVE_SHELL_OPACITY_FACTOR,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false, // translucent shells must not occlude each other or stars
+      side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(waveSphereGeometry, material);
+    mesh.position.copy(this.origin);
+    return mesh;
+  }
+
+  /** Visibility of the whole wave (ring + shell), for the waves toggle. */
+  setVisible(visible: boolean): void {
+    this.line.visible = visible;
+    this.mesh.visible = visible;
+  }
+
+  /** Remove from the scene and dispose per-wave resources (ring geometry and both materials; the sphere geometry is shared). */
+  dispose(scene: THREE.Scene): void {
+    this.line.geometry.dispose();
+    (this.line.material as THREE.Material).dispose();
+    if (this.line.parent) scene.remove(this.line);
+    (this.mesh.material as THREE.Material).dispose();
+    if (this.mesh.parent) scene.remove(this.mesh);
   }
 
   update(deltaTime: number): void {
     this.radius += this.speed * deltaTime;
-    
+
     if (this.radius >= this.maxRadius) {
       this.isActive = false;
       return;
     }
-    
-    // Update line scale
+
+    // Update ring and shell scale
     this.line.scale.set(this.radius, 1, this.radius);
-    
+    this.mesh.scale.setScalar(this.radius);
+
     // Fade out as it expands
-    const material = this.line.material as THREE.LineBasicMaterial;
-    material.opacity = 0.6 * (1 - this.radius / this.maxRadius);
+    const fade = 1 - this.radius / this.maxRadius;
+    const lineMaterial = this.line.material as THREE.LineBasicMaterial;
+    lineMaterial.opacity = this.settings.waveOpacity * RING_OPACITY_FACTOR * fade;
+    const shellMaterial = this.mesh.material as THREE.MeshBasicMaterial;
+    shellMaterial.opacity = this.settings.waveOpacity * WAVE_SHELL_OPACITY_FACTOR * fade;
   }
 }
 

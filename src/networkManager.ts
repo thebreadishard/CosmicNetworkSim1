@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Star, RadioWave, Connection, DustCloud } from './entities';
 import { SimLod, CATCH_UP_BUDGET_MS, NOMINAL_STEP_SECONDS } from './simLod';
 import { SimulationSettings, GalaxyConfig } from './settings';
+import { buildCatalogGalaxyConfigs } from './catalog/localGroup';
 import { SpatialGrid } from './spatialGrid';
 import { ArmGlow } from './armGlow';
 
@@ -27,12 +28,19 @@ export class NetworkManager {
   private catchUpQueue: Array<{ star: Star; debt: number; wallDebt: number }> = [];
   // Keep last generated galaxy configs so dust generation can align with arms
   private lastGalaxies: Array<{
-    center: Vector3; 
-    radius: number; 
-    arms: number; 
+    center: Vector3;
+    radius: number;
+    arms: number;
     count: number;
     config?: GalaxyConfig;
   }> = [];
+  // Configs actually used by the last initializeGalaxy: the procedural
+  // galaxyConfigs, or catalog-derived ones in catalog view (issue #4).
+  private activeGalaxyConfigs: GalaxyConfig[] = [];
+  // Connection distance derived from the active set's reference galaxy
+  // (first config). Catalog dwarfs are far smaller than procedural galaxies,
+  // so the connection scale must follow the view, not the global setting.
+  private maxConnectionDistance: number;
 
   // Spatial partitioning for performance
   private waveGrid: SpatialGrid<RadioWave>;
@@ -48,6 +56,7 @@ export class NetworkManager {
     // Use fresh settings instead of loading from localStorage to ensure updates apply
     this.settings = settings ?? new SimulationSettings();
     this.settings.sanitize();
+    this.maxConnectionDistance = this.settings.maxConnectionDistance;
     
     // Initialize spatial grids with appropriate cell sizes
     // Wave grid: cell size = max wave radius * 2 for efficient intersection checks
@@ -66,7 +75,7 @@ export class NetworkManager {
     
     // Star grid: cell size = max connection distance for efficient neighbor lookups
     this.starGrid = new SpatialGrid<Star>(
-      this.settings.maxConnectionDistance,
+      this.maxConnectionDistance,
       new Vector3(-1000, -100, -1000),
       new Vector3(1000, 100, 1000)
     );
@@ -75,15 +84,32 @@ export class NetworkManager {
   // Builds the configured galaxies; star counts come from galaxyConfigs.
   initializeGalaxy() {
     this.clearSceneObjects();
-    // Create three spiral galaxies with unique characteristics
+    // Catalog view (issue #4) swaps the procedural configs for
+    // catalog-derived ones; the simulation logic itself is identical.
+    this.activeGalaxyConfigs = this.settings.catalogView
+      ? buildCatalogGalaxyConfigs(this.settings.maxStars)
+      : this.settings.galaxyConfigs;
     this.lastGalaxies = [];
     // Fresh galaxies start active with no time debt; drop pending catch-ups
-    this.simLod.reset(this.settings.galaxyConfigs.length);
+    this.simLod.reset(this.activeGalaxyConfigs.length);
     this.catchUpQueue.length = 0;
 
+    // Connection scale follows the active set's reference galaxy (first
+    // config; the catalog mapper puts the Milky Way first).
+    const reference = this.activeGalaxyConfigs[0];
+    this.maxConnectionDistance =
+      reference.armWidthFactor * reference.radius *
+      this.settings.spiralArmWidthMultiplier * 0.4;
+    // Recreate the star grid so its cell size tracks the connection distance
+    this.starGrid = new SpatialGrid<Star>(
+      this.maxConnectionDistance,
+      new Vector3(-1000, -100, -1000),
+      new Vector3(1000, 100, 1000)
+    );
+
     // Use galaxy configs from settings for varied, deterministic galaxies
-    for (let i = 0; i < this.settings.galaxyConfigs.length; i++) {
-      const config = this.settings.galaxyConfigs[i];
+    for (let i = 0; i < this.activeGalaxyConfigs.length; i++) {
+      const config = this.activeGalaxyConfigs[i];
       const center = new Vector3(
         config.position.x,
         config.position.y,
@@ -91,41 +117,60 @@ export class NetworkManager {
       );
       // Use per-galaxy star count from config
       const galaxyStarCount = Math.min(config.starCount, this.settings.maxStars);
-      this.createSpiralGalaxy(center, galaxyStarCount, config.radius, config.arms, config, i);
-      this.lastGalaxies.push({ 
-        center: center.clone(), 
-        radius: config.radius, 
-        arms: config.arms, 
+      this.createGalaxyByShape(config, center, galaxyStarCount, i);
+      this.lastGalaxies.push({
+        center: center.clone(),
+        radius: config.radius,
+        arms: config.arms,
         count: galaxyStarCount,
         config  // Store config for dust generation
       });
-      
-      // Generate soft glow for each spiral arm
-      const armGlow = new ArmGlow(this.settings);
-      for (let armIndex = 0; armIndex < config.arms; armIndex++) {
-        armGlow.generateArmGlow(
-          center,
-          config.radius,
-          config.arms,
-          armIndex,
-          config.armCurveFactor,
-          config.armWidthFactor,
-          this.scene,
-          config.rotation // Pass rotation to arm glow
-        );
+
+      // Soft glow per spiral arm; other shapes have no arms
+      if ((config.shape ?? 'spiral') === 'spiral') {
+        const armGlow = new ArmGlow(this.settings);
+        for (let armIndex = 0; armIndex < config.arms; armIndex++) {
+          armGlow.generateArmGlow(
+            center,
+            config.radius,
+            config.arms,
+            armIndex,
+            config.armCurveFactor,
+            config.armWidthFactor,
+            this.scene,
+            config.rotation // Pass rotation to arm glow
+          );
+        }
+        this.armGlows.push(armGlow);
       }
-      this.armGlows.push(armGlow);
     }
   }
 
+  /**
+   * Create `count` stars of one galaxy according to its shape. Also used to
+   * spawn single replacement stars (star birth).
+   */
+  private createGalaxyByShape(config: GalaxyConfig, center: Vector3, count: number, galaxyIndex: number): void {
+    switch (config.shape ?? 'spiral') {
+      case 'ellipsoid':
+        this.createEllipsoidalGalaxy(center, count, config.radius, config, galaxyIndex);
+        break;
+      case 'irregular':
+        this.createIrregularGalaxy(center, count, config.radius, config, galaxyIndex);
+        break;
+      default:
+        this.createSpiralGalaxy(center, count, config.radius, config.arms, config, galaxyIndex);
+    }
+  }
+
+  /** Shared star bookkeeping for all shape generators. */
+  private addStar(position: Vector3, center: Vector3, profile: 'young' | 'middle-aged' | 'old', config: GalaxyConfig | undefined, galaxyIndex: number): void {
+    const star = new Star(position, center, profile, this.settings, galaxyIndex, config?.minDistanceFromCenter);
+    this.stars.push(star);
+    this.scene.add(star.mesh);
+  }
+
   generateDustClouds(count: number) {
-    // Helper function to rotate a position by Euler angles
-    const rotatePosition = (pos: Vector3, rotation: { x: number; y: number; z: number }): Vector3 => {
-      const euler = new THREE.Euler(rotation.x, rotation.y, rotation.z, 'XYZ');
-      const quaternion = new THREE.Quaternion().setFromEuler(euler);
-      return pos.clone().applyQuaternion(quaternion);
-    };
-    
     // If we have lastGalaxies recorded, place clouds aligned to their arms
     if (this.lastGalaxies && this.lastGalaxies.length > 0) {
       for (const g of this.lastGalaxies) {
@@ -144,16 +189,14 @@ export class NetworkManager {
             const angle = baseAngle + twist * (r / g.radius) + (Math.random() - 0.5) * this.settings.dustCloudAngleJitter;
 
             const perp = (Math.random() - 0.5) * armWidth;
-            let localPos = new Vector3(
+            const localPos = new Vector3(
               Math.cos(angle) * r - Math.sin(angle) * perp,
               (Math.random() - 0.5) * this.settings.diskThickness * this.settings.dustCloudThicknessFactor,
               Math.sin(angle) * r + Math.cos(angle) * perp
             );
             
             // Apply galaxy rotation if config provided
-            if (g.config?.rotation) {
-              localPos = rotatePosition(localPos, g.config.rotation);
-            }
+            this.rotateLocal(localPos, g.config?.rotation);
             
             const cloudPos = new Vector3(
               g.center.x + localPos.x,
@@ -198,6 +241,16 @@ export class NetworkManager {
   }
 
   /**
+   * Rotate a galaxy-local position by the config's Euler rotation.
+   */
+  private rotateLocal(pos: Vector3, rotation: { x: number; y: number; z: number } | undefined): Vector3 {
+    if (!rotation) return pos;
+    const euler = new THREE.Euler(rotation.x, rotation.y, rotation.z, 'XYZ');
+    const quaternion = new THREE.Quaternion().setFromEuler(euler);
+    return pos.applyQuaternion(quaternion);
+  }
+
+  /**
    * Create a spiral galaxy at a center point.
    * - center: galaxy center position
    * - count: number of stars
@@ -206,20 +259,14 @@ export class NetworkManager {
    * - config: optional per-galaxy configuration overrides
    */
   private createSpiralGalaxy(center: Vector3, count: number, radius: number, arms: number, config?: GalaxyConfig, galaxyIndex: number = 0) {
-    // Helper function to rotate a position by Euler angles
-    const rotatePosition = (pos: Vector3, rotation: { x: number; y: number; z: number }): Vector3 => {
-      const euler = new THREE.Euler(rotation.x, rotation.y, rotation.z, 'XYZ');
-      const quaternion = new THREE.Quaternion().setFromEuler(euler);
-      return pos.clone().applyQuaternion(quaternion);
-    };
-    
     // Use per-galaxy config if provided, otherwise fall back to global settings
     const twist = config?.armCurveFactor ?? this.settings.armCurveFactor;
     const armWidthFactor = config?.armWidthFactor ?? this.settings.armWidthFactor;
     const armWidth = armWidthFactor * (radius * this.settings.spiralArmWidthMultiplier);
     const bulgeFraction = config?.centralBulgeFraction ?? this.settings.centralBulgeFraction;
     const ageProfile = config?.ageProfile ?? 'middle-aged';
-    
+    const bulgeRadius = config?.centralBulgeRadius ?? this.settings.centralBulgeRadius;
+
     // Calculate how many stars go in the central bulge vs spiral arms
     const bulgeCount = Math.floor(count * bulgeFraction);
     const armCount = count - bulgeCount;
@@ -229,36 +276,27 @@ export class NetworkManager {
       // Spherical distribution within centralBulgeRadius
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const r = Math.pow(Math.random(), 0.5) * this.settings.centralBulgeRadius;
-      
-      let localPos = new Vector3(
+      const r = Math.pow(Math.random(), 0.5) * bulgeRadius;
+
+      const localPos = this.rotateLocal(new Vector3(
         r * Math.sin(phi) * Math.cos(theta),
         r * Math.sin(phi) * Math.sin(theta),
         r * Math.cos(phi)
-      );
-      
-      // Apply galaxy rotation if config provided
-      if (config?.rotation) {
-        localPos = rotatePosition(localPos, config.rotation);
-      }
-      
-      const x = center.x + localPos.x;
-      const y = center.y + localPos.y;
-      const z = center.z + localPos.z;
-      
+      ), config?.rotation);
+
+      const position = new Vector3(center.x + localPos.x, center.y + localPos.y, center.z + localPos.z);
+
       // Bulge stars follow galaxy age profile, mostly old
-      const profile = ageProfile === 'young' ? (Math.random() < this.settings.youngStarBulgeProbability ? 'young' : 'middle-aged') : 
+      const profile = ageProfile === 'young' ? (Math.random() < this.settings.youngStarBulgeProbability ? 'young' : 'middle-aged') :
                      (Math.random() < this.settings.spiralOldStarProbability ? 'old' : 'middle-aged');
-      const star = new Star(new Vector3(x, y, z), center, profile, this.settings, galaxyIndex);
-      this.stars.push(star);
-      this.scene.add(star.mesh);
+      this.addStar(position, center, profile, config, galaxyIndex);
     }
 
     // Generate spiral arm stars
     for (let i = 0; i < armCount; i++) {
       // radial distribution biased towards center, starting outside bulge
       const t = Math.pow(Math.random(), this.settings.spiralRadialDistributionPower);
-      const r = this.settings.centralBulgeRadius + t * (radius - this.settings.centralBulgeRadius);
+      const r = bulgeRadius + t * Math.max(0, radius - bulgeRadius);
       const armIndex = Math.floor(Math.random() * arms);
       const baseAngle = (armIndex / arms) * Math.PI * 2;
 
@@ -267,39 +305,109 @@ export class NetworkManager {
 
       // position with small perpendicular noise to create arm thickness
       const perpNoise = (Math.random() - 0.5) * armWidth;
-      let localPos = new Vector3(
+      const localPos = this.rotateLocal(new Vector3(
         Math.cos(angle) * r - Math.sin(angle) * perpNoise,
         (Math.random() - 0.5) * this.settings.diskThickness,
         Math.sin(angle) * r + Math.cos(angle) * perpNoise
-      );
-      
-      // Apply galaxy rotation if config provided
-      if (config?.rotation) {
-        localPos = rotatePosition(localPos, config.rotation);
-      }
-      
-      const x = center.x + localPos.x;
-      const y = center.y + localPos.y;
-      const z = center.z + localPos.z;
+      ), config?.rotation);
+
+      const position = new Vector3(center.x + localPos.x, center.y + localPos.y, center.z + localPos.z);
 
       // Star color distribution based on galaxy age profile
       let profile: 'young' | 'middle-aged' | 'old';
       if (ageProfile === 'young') {
         // Young galaxies have more young stars in arms
-        profile = r < radius * this.settings.spiralYoungStarRadiusFraction ? 'young' : 
+        profile = r < radius * this.settings.spiralYoungStarRadiusFraction ? 'young' :
                  (Math.random() < this.settings.youngGalaxyYoungStarProbability ? 'young' : 'middle-aged');
       } else if (ageProfile === 'old') {
         // Old galaxies have mostly old stars
         profile = Math.random() < this.settings.oldGalaxyOldStarProbability ? 'old' : 'middle-aged';
       } else {
         // Middle-aged: standard distribution
-        profile = r < radius * this.settings.spiralYoungStarRadiusFraction ? 'young' : 
+        profile = r < radius * this.settings.spiralYoungStarRadiusFraction ? 'young' :
                  (Math.random() < this.settings.spiralYoungStarProbability ? 'young' : 'middle-aged');
       }
-      
-      const star = new Star(new Vector3(x, y, z), center, profile, this.settings, galaxyIndex);
-      this.stars.push(star);
-      this.scene.add(star.mesh);
+
+      this.addStar(position, center, profile, config, galaxyIndex);
+    }
+  }
+
+  /**
+   * Create an ellipsoidal galaxy (catalog view: E/dE/dSph/UFD): a smooth
+   * 3D ellipsoid without arms or dust. Flattening (minor/major) comes from
+   * the catalog's projected axis ratio.
+   */
+  private createEllipsoidalGalaxy(center: Vector3, count: number, radius: number, config: GalaxyConfig, galaxyIndex: number) {
+    const flattening = config.flattening ?? 0.6;
+
+    for (let i = 0; i < count; i++) {
+      // Denser toward the center (r^1.5 bias), flattened on the local y-axis
+      const r = Math.pow(Math.random(), 1.5) * radius;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const localPos = this.rotateLocal(new Vector3(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi) * flattening,
+        r * Math.sin(phi) * Math.sin(theta)
+      ), config.rotation);
+
+      const position = new Vector3(center.x + localPos.x, center.y + localPos.y, center.z + localPos.z);
+
+      // Old populations dominate ellipticals and spheroidals
+      const profile = Math.random() < this.settings.oldGalaxyOldStarProbability ? 'old' : 'middle-aged';
+      this.addStar(position, center, profile, config, galaxyIndex);
+    }
+  }
+
+  /**
+   * Create an irregular galaxy (catalog view: Im/IBm/dIrr, incl. LMC/SMC):
+   * a few dense clumps plus a diffuse component, slightly flattened.
+   */
+  private createIrregularGalaxy(center: Vector3, count: number, radius: number, config: GalaxyConfig, galaxyIndex: number) {
+    const flattening = config.flattening ?? 0.5;
+    const clumpCount = Math.max(2, Math.min(8, Math.floor(count / 200) + 2));
+
+    const clumps: Vector3[] = [];
+    for (let c = 0; c < clumpCount; c++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = Math.random() * radius * 0.6;
+      clumps.push(new Vector3(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi) * flattening,
+        r * Math.sin(phi) * Math.sin(theta)
+      ));
+    }
+
+    for (let i = 0; i < count; i++) {
+      let localPos: Vector3;
+      if (Math.random() < 0.7) {
+        // Cluster around a random clump
+        const clump = clumps[Math.floor(Math.random() * clumpCount)];
+        const spread = radius * 0.25;
+        localPos = new Vector3(
+          clump.x + (Math.random() + Math.random() - 1) * spread,
+          clump.y + (Math.random() + Math.random() - 1) * spread * flattening,
+          clump.z + (Math.random() + Math.random() - 1) * spread
+        );
+      } else {
+        // Diffuse component across the galaxy
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const r = Math.random() * radius;
+        localPos = new Vector3(
+          r * Math.sin(phi) * Math.cos(theta),
+          r * Math.cos(phi) * flattening,
+          r * Math.sin(phi) * Math.sin(theta)
+        );
+      }
+      this.rotateLocal(localPos, config.rotation);
+
+      const position = new Vector3(center.x + localPos.x, center.y + localPos.y, center.z + localPos.z);
+
+      // Young populations dominate irregulars
+      const profile = Math.random() < this.settings.youngGalaxyYoungStarProbability ? 'young' : 'middle-aged';
+      this.addStar(position, center, profile, config, galaxyIndex);
     }
   }
 
@@ -327,7 +435,15 @@ export class NetworkManager {
       if (this.simLod.isDormant(star.galaxyIndex)) continue;
       star.update(deltaTime);
       if (star.consumeEmission()) {
-        const wave = new RadioWave(star, this.settings);
+        const wave = new RadioWave(
+          star,
+          this.settings,
+          this.lastGalaxies[star.galaxyIndex]?.config?.rotation,
+          // Waves cannot connect anything beyond maxConnectionDistance
+          // (updateConnections skips those pairs), so cap the front there;
+          // in catalog view this is far smaller than waveMaxRadius.
+          Math.min(this.settings.waveMaxRadius, this.maxConnectionDistance)
+        );
         this.addWave(wave);
       }
 
@@ -366,7 +482,7 @@ export class NetworkManager {
         const galaxyIndex = Math.floor(Math.random() * this.lastGalaxies.length);
         const galaxy = this.lastGalaxies[galaxyIndex];
         if (galaxy.config && !this.simLod.isDormant(galaxyIndex)) {
-          this.createSpiralGalaxy(galaxy.center, 1, galaxy.radius, galaxy.arms, galaxy.config, galaxyIndex); // Spawn just 1 star
+          this.createGalaxyByShape(galaxy.config, galaxy.center, 1, galaxyIndex); // Spawn just 1 star
         }
       }
     }
@@ -392,11 +508,7 @@ export class NetworkManager {
       wave.update(deltaTime);
       if (!wave.isActive) {
         // Properly dispose of Three.js resources
-        if (wave.line) {
-          wave.line.geometry.dispose();
-          (wave.line.material as THREE.Material).dispose();
-          if (wave.line.parent) this.scene.remove(wave.line);
-        }
+        wave.dispose(this.scene);
         this.waves.splice(i, 1);
       }
     }
@@ -424,7 +536,7 @@ export class NetworkManager {
     
     for (const starA of activeStars) {
       // Only check nearby stars using spatial grid (much faster than O(n²))
-      const nearbyStars = this.starGrid.queryRadius(starA.position, this.settings.maxConnectionDistance);
+      const nearbyStars = this.starGrid.queryRadius(starA.position, this.maxConnectionDistance);
       
       for (const starB of nearbyStars) {
         if (starA === starB) continue;
@@ -440,7 +552,7 @@ export class NetworkManager {
         const distance = starA.position.distanceTo(starB.position);
         
         // Skip if too far apart
-        if (distance > this.settings.maxConnectionDistance) continue;
+        if (distance > this.maxConnectionDistance) continue;
         
         // Calculate time needed for signal to travel to other star and back (2x distance)
         const timeForRoundTrip = (2 * distance) / this.settings.waveSpeed;
@@ -480,7 +592,8 @@ export class NetworkManager {
   addWave(wave: RadioWave) {
     this.waves.push(wave);
     this.scene.add(wave.line);
-    wave.line.visible = this.showWaves;
+    this.scene.add(wave.mesh);
+    wave.setVisible(this.showWaves);
   }
 
   /**
@@ -563,7 +676,7 @@ export class NetworkManager {
     
     // Check distance limit from settings
     const distance = starA.position.distanceTo(starB.position);
-    if (distance > this.settings.maxConnectionDistance) return;
+    if (distance > this.maxConnectionDistance) return;
     
     // Check if either star is inside a dust cloud
     if (this.isStarInDustCloud(starA) || this.isStarInDustCloud(starB)) return;
@@ -653,11 +766,7 @@ export class NetworkManager {
       }
     }
     for (const wave of this.waves) {
-      if (wave.line) {
-        wave.line.geometry.dispose();
-        (wave.line.material as THREE.Material).dispose();
-        if (wave.line.parent) this.scene.remove(wave.line);
-      }
+      wave.dispose(this.scene);
     }
     for (const conn of this.connections) {
       if (conn.line) {

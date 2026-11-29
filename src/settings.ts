@@ -4,6 +4,12 @@
  */
 
 /**
+ * Rendered galaxy shape. 'spiral' is the procedural default; the catalog
+ * view (issue #4) also produces ellipsoids and irregulars.
+ */
+export type GalaxyShape = 'spiral' | 'ellipsoid' | 'irregular';
+
+/**
  * Configuration for individual galaxy characteristics
  */
 export interface GalaxyConfig {
@@ -16,6 +22,16 @@ export interface GalaxyConfig {
   ageProfile: 'young' | 'middle-aged' | 'old'; // Star population age
   starCount: number; // Number of stars in this galaxy
   rotation: { x: number; y: number; z: number }; // Galaxy orientation in radians
+  // Galaxy shape (default 'spiral' when omitted)
+  shape?: GalaxyShape;
+  // Per-galaxy overrides for the global radiation zone. The globals
+  // (centralBulgeRadius 50, minDistanceFromCenter 50) are tuned for
+  // procedural galaxies of radius ~200; catalog dwarfs are far smaller and
+  // must scale these or no life could ever activate (issue #4).
+  centralBulgeRadius?: number;
+  minDistanceFromCenter?: number;
+  // Disk flattening for ellipsoid/irregular shapes (minor/major axis, 0-1)
+  flattening?: number;
 }
 
 export class SimulationSettings {
@@ -185,6 +201,10 @@ export class SimulationSettings {
 
   // Galaxy Glow (far-zoom sprite fallback)
   galaxyGlowPixelThreshold: number = 60; // Show glow sprite while galaxy's on-screen radius is below this many pixels; 0 disables
+
+  // Catalog view (issue #4): render Local Group catalog galaxies instead of
+  // the procedural ones. Off by default; applied on next Reset.
+  catalogView: boolean = false;
 
   private static readonly STORAGE_KEY = 'cosmicNetworkSimSettings';
 
