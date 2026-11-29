@@ -40,7 +40,7 @@ branch (`feature/cosmic-web-lod`) accumulated ~1,250 lines that never merged.
 
 - Acceptance criteria of the issue demonstrably met (checked against real
   execution output, not assumptions).
-- `npm run build`, `npm run lint`, and `npm run test:e2e` pass.
+- `npm run build`, `npm run lint`, `npm run test:unit`, and `npm run test:e2e` pass.
 - Reviewer and tester subagents ran and their findings are resolved or
   explicitly deferred to a new issue.
 - The user manually verified the branch in the browser and approved the merge.
@@ -67,6 +67,12 @@ from rendering.
 - Build + typecheck: `npm run build` (`tsc && vite build`)
 - Lint: `npm run lint`
 - E2E tests: `npm run test:e2e` (Playwright; `tests/e2e/`, browser: Edge,
+  expects the dev server on `localhost:3000`)
+- Unit tests: `npm run test:unit` (Vitest; `tests/unit/`, pure simulation
+  mechanics in a Node environment, no browser or dev server needed)
+- Behavioral probe: `node tests/probes/parity.mjs --view both --duration 60`
+  (Playwright; boots into the requested view(s) in parallel browser contexts,
+  samples HUD counters, writes screenshots + JSON report to `probe-artifacts/`;
   expects the dev server on `localhost:3000`)
 
 ## Conventions
