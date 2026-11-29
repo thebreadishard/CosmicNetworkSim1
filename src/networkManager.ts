@@ -2,6 +2,7 @@ import { Scene, Vector3, PerspectiveCamera } from 'three';
 import * as THREE from 'three';
 import { Star, RadioWave, Connection, DustCloud } from './entities';
 import { SimLod, CATCH_UP_BUDGET_MS, NOMINAL_STEP_SECONDS } from './simLod';
+import { updateConnectionVisibility } from './connectionLod';
 import { SimulationSettings, GalaxyConfig } from './settings';
 import { buildCatalogGalaxyConfigs } from './catalog/localGroup';
 import { SpatialGrid } from './spatialGrid';
@@ -740,6 +741,15 @@ export class NetworkManager {
 
   get radioWaves() {
     return this.waves;
+  }
+
+  /**
+   * Rendering-only cull of connection lines too small to distinguish on
+   * screen (issue #19). Called from the render loop every frame — including
+   * while the simulation is paused — so visibility always tracks the camera.
+   */
+  updateConnectionLod(camera: PerspectiveCamera): void {
+    updateConnectionVisibility(this.connections, camera, this.settings.connectionPixelThreshold);
   }
 
   /**
