@@ -46,15 +46,19 @@ class CosmicNetworkSimulator {
     this.showWaves = true;
     this.showSupernovae = true;
     this.hasSimulationStarted = false;
-    this.scene = this.createScene();
-    this.camera = this.createCamera();
+    // Boot applies saved settings (same contract as Reset), so e.g. the
+    // catalog view persists across app restarts.
+    const bootSettings = SimulationSettings.load();
+    bootSettings.sanitize();
+    this.scene = this.createScene(bootSettings);
+    this.camera = this.createCamera(bootSettings);
     this.renderer = this.createRenderer();
-    this.controls = this.createControls();
-    this.networkManager = new NetworkManager(this.scene);
-    
+    this.controls = this.createControls(bootSettings);
+    this.networkManager = new NetworkManager(this.scene, bootSettings);
+
     // Create flash overlay
     this.flashOverlay = this.createFlashOverlay();
-    
+
     // Set supernova callback
     this.networkManager.onSupernovaFlash = () => this.triggerFlash();
 
@@ -63,15 +67,10 @@ class CosmicNetworkSimulator {
     this.networkManager.initializeGalaxy();
     this.networkManager.generateDustClouds(this.networkManager.settings.initialDustCloudCount);
     this.rebuildGalaxyGlow();
-    // Position camera using settings
-    const armPos = this.networkManager.getArmPosition?.(0, 0, this.networkManager.settings.cameraInitialArmPosition);
-    if (armPos) {
-      this.camera.position.set(armPos.x, this.networkManager.settings.cameraInitialHeight, armPos.z);
-      this.camera.lookAt(armPos.x, 0, armPos.z);
-      this.controls.target.set(armPos.x, 0, armPos.z);
-      this.controls.update();
-    }
-    
+    // Position the camera for the active view (catalog group or procedural arm)
+    this.lastCatalogView = bootSettings.catalogView;
+    this.applyViewCameraPreset(bootSettings.catalogView);
+
     this.setupControls();
     this.cacheStatsElements();
     window.addEventListener('resize', () => this.onWindowResize());
@@ -88,13 +87,13 @@ class CosmicNetworkSimulator {
     this.statsElements.simPaused = document.getElementById('sim-paused');
   }
 
-  private createScene(): THREE.Scene {
+  private createScene(settings: SimulationSettings): THREE.Scene {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000510);
 
-    // Add starfield background (defaults at boot; rebuilt from saved settings on reset)
-    this.addStarField(scene, new SimulationSettings());
-    
+    // Add starfield background from the boot settings
+    this.addStarField(scene, settings);
+
     return scene;
   }
 
@@ -132,8 +131,7 @@ class CosmicNetworkSimulator {
     this.addStarField(this.scene, settings);
   }
 
-  private createCamera(): THREE.PerspectiveCamera {
-    const settings = new SimulationSettings();
+  private createCamera(settings: SimulationSettings): THREE.PerspectiveCamera {
     const camera = new THREE.PerspectiveCamera(
       settings.cameraFOV,
       window.innerWidth / window.innerHeight,
@@ -158,8 +156,7 @@ class CosmicNetworkSimulator {
     return renderer;
   }
 
-  private createControls(): OrbitControls {
-    const settings = new SimulationSettings();
+  private createControls(settings: SimulationSettings): OrbitControls {
     const controls = new OrbitControls(this.camera, this.renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = settings.controlsDampingFactor;
