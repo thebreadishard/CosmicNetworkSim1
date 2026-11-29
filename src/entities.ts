@@ -161,7 +161,7 @@ export class Star {
     }
   }
 
-  update(deltaTime: number): void {
+  update(deltaTime: number, simTime: number): void {
     this.age += deltaTime;
 
     // Check for supernova at end of life (only 0.05% of stars go supernova)
@@ -178,7 +178,9 @@ export class Star {
     // Check civilization emergence
     if (!this.isActive && !this.hasDormantPlanet && this.canSupportLife) {
       if (this.isOutsideCentralBulge() && Math.random() < this.settings.activationChance * deltaTime) {
-        this.activate(Date.now() / 1000);
+        // Sim-clock timestamp (issue #37): activation must pause with the
+        // sim, or handshake timings measured against it drift.
+        this.activate(simTime);
       }
     } else if (this.isActive) {
       // Check for dormancy
