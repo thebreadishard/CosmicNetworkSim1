@@ -32,6 +32,14 @@ export interface GalaxyConfig {
   minDistanceFromCenter?: number;
   // Disk flattening for ellipsoid/irregular shapes (minor/major axis, 0-1)
   flattening?: number;
+  // Per-galaxy dust overrides (issue #29). Cloud radius is scaled by
+  // dustCloudRadiusScale so its relative size matches the procedural view
+  // (procedural clouds are 1.4-5.9% of the galaxy radius); blocking radius
+  // stays equal to the visual radius (one source of truth). dustCloudCount
+  // replaces the global-count split for catalog spirals (a real galaxy has
+  // its own GMC population, independent of the view's galaxy count).
+  dustCloudRadiusScale?: number;
+  dustCloudCount?: number;
   // Multiplier on the star mesh size for this galaxy (issue #24). Default 1
   // keeps the procedural view unchanged; catalog galaxies scale stars with
   // the galaxy radius so their relative size matches the procedural view.

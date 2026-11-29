@@ -27,6 +27,9 @@ const ARCMIN_PER_RADIAN = 3438;
 // Reference radius of the procedural galaxies (they are 180-240 units); used
 // to give catalog galaxies the same relative star size (issue #24).
 const PROCEDURAL_REFERENCE_RADIUS = 200;
+// Fixed GMC population per catalog spiral (issue #29): independent of how
+// many galaxies the view shows, unlike the procedural count split.
+const DUST_CLOUDS_PER_SPIRAL = 30;
 
 interface CatalogFeature {
   properties: {
@@ -302,6 +305,10 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
       starScale,
       // Procedural galaxies scatter stars over 10 units on radius ~200 (5%).
       diskThickness: radius * 0.05,
+      // Issue #29: same relative cloud size as procedural (their globals are
+      // 1.4-5.9% of a radius-200 galaxy); a fixed per-spiral GMC population.
+      dustCloudRadiusScale: radius / PROCEDURAL_REFERENCE_RADIUS,
+      dustCloudCount: g.shape === 'spiral' ? DUST_CLOUDS_PER_SPIRAL : 0,
     });
   }
   return configs;
