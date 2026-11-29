@@ -111,6 +111,12 @@ export class SimulationSettings {
   starBirthPopulationThreshold: number = 5000;
   maxStars: number = 50000;
 
+  // Deterministic run seed (issue #41): 0 = unseeded (true random, today's
+  // behavior); a positive seed makes every run reproducible — identical civ
+  // and connection counters — so comparative measurements need one run, not
+  // an average over noise.
+  simSeed: number = 0;
+
   // Star Appearance
   starGeometryRadius: number = 0.15;
   starGeometrySegments: number = 12;
@@ -382,6 +388,7 @@ export class SimulationSettings {
     this.activeStarLightIntensity = Math.max(0.1, this.activeStarLightIntensity);
     this.waveSpeed = Math.max(0.1, this.waveSpeed);
     this.waveMaxRadius = Math.max(1, this.waveMaxRadius);
+    this.simSeed = Math.max(0, Math.floor(this.simSeed));
     // maxConnectionDistance is now a computed getter, don't sanitize it
     this.starGeometryRadius = Math.max(0.1, this.starGeometryRadius);
 

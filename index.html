@@ -326,6 +326,15 @@
             </label>
             <label>
               <span class="label-text">
+                Sim Seed <span style="color: rgba(255,255,255,0.5); font-size: 0.9em;">(0 = random)</span>:
+                <span class="info-icon">ⓘ
+                  <span class="tooltip-text">Fixed seed for reproducible runs: identical development across resets. 0 keeps true randomness.</span>
+                </span>
+              </span>
+              <input type="number" id="set-simSeed" required min="0" step="1" />
+            </label>
+            <label>
+              <span class="label-text">
                 Star Geometry Radius <span style="color: rgba(255,255,255,0.5); font-size: 0.9em;">(units)</span>:
                 <span class="info-icon">ⓘ
                   <span class="tooltip-text">Base radius of star sphere meshes (inactive stars).</span>
