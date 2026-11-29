@@ -37,3 +37,6 @@ canvas-greenline-check.png
 # Temporary files
 *.tmp
 *.temp
+
+# Probe artifacts (tests/probes/) — deliberately outside test-results/, which e2e clears
+probe-artifacts/
