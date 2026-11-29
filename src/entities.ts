@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SimulationSettings } from './settings';
+import { random } from './rng';
 
 /**
  * Represents a star system with planets
@@ -45,19 +46,19 @@ export class Star {
     this.mesh = this.createStarMesh();
     this.mesh.scale.setScalar(this.baseScale);
     this.age = 0;
-    this.lifetime = this.settings.starMinLifetime + Math.random() * this.settings.starLifetimeRange;
+    this.lifetime = this.settings.starMinLifetime + random() * this.settings.starLifetimeRange;
     this.hasDormantPlanet = false;
     
     // Probability that star can support life
-    this.canSupportLife = Math.random() > (1 - this.settings.starLifeSupportProbability);
+    this.canSupportLife = random() > (1 - this.settings.starLifeSupportProbability);
     
     // Activation state
     this.isActive = false;
     this.activationTime = null;
     
     // Emission timing
-    this.emissionTimer = Math.random() * this.settings.starEmissionIntervalRange;
-    this.emissionInterval = Math.random() * this.settings.starEmissionIntervalRange + this.settings.starEmissionMinInterval;
+    this.emissionTimer = random() * this.settings.starEmissionIntervalRange;
+    this.emissionInterval = random() * this.settings.starEmissionIntervalRange + this.settings.starEmissionMinInterval;
     this.isEmitting = false;
     this.isGoingSupernova = false;
     this.isObscured = false;
@@ -65,53 +66,53 @@ export class Star {
 
   private generateStarColor(colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged'): THREE.Color {
     // Realistic spectral type distribution based on H-R diagram
-    const rand = Math.random();
+    const rand = random();
     
     // Adjust distribution based on galaxy age
     if (colorProfile === 'old') {
       // Old galaxy: More red/orange stars (60% red, 25% orange, 15% others)
       if (rand < 0.60) {
-        return new THREE.Color().setHSL(0.0 + Math.random() * 0.05, 1.0, 0.4); // M-type red
+        return new THREE.Color().setHSL(0.0 + random() * 0.05, 1.0, 0.4); // M-type red
       } else if (rand < 0.85) {
-        return new THREE.Color().setHSL(0.05 + Math.random() * 0.08, 0.9, 0.5); // K-type orange
+        return new THREE.Color().setHSL(0.05 + random() * 0.08, 0.9, 0.5); // K-type orange
       } else if (rand < 0.95) {
-        return new THREE.Color().setHSL(0.13 + Math.random() * 0.05, 0.8, 0.65); // G-type yellow
+        return new THREE.Color().setHSL(0.13 + random() * 0.05, 0.8, 0.65); // G-type yellow
       } else {
-        return new THREE.Color().setHSL(0.15 + Math.random() * 0.05, 0.5, 0.8); // F-type
+        return new THREE.Color().setHSL(0.15 + random() * 0.05, 0.5, 0.8); // F-type
       }
     } else if (colorProfile === 'young') {
       // Young galaxy: More blue/white stars (30% red, 20% orange, 30% yellow-white, 20% blue-white)
       if (rand < 0.30) {
-        return new THREE.Color().setHSL(0.0 + Math.random() * 0.05, 1.0, 0.4); // M-type red
+        return new THREE.Color().setHSL(0.0 + random() * 0.05, 1.0, 0.4); // M-type red
       } else if (rand < 0.50) {
-        return new THREE.Color().setHSL(0.05 + Math.random() * 0.08, 0.9, 0.5); // K-type orange
+        return new THREE.Color().setHSL(0.05 + random() * 0.08, 0.9, 0.5); // K-type orange
       } else if (rand < 0.65) {
-        return new THREE.Color().setHSL(0.13 + Math.random() * 0.05, 0.8, 0.65); // G-type yellow
+        return new THREE.Color().setHSL(0.13 + random() * 0.05, 0.8, 0.65); // G-type yellow
       } else if (rand < 0.80) {
-        return new THREE.Color().setHSL(0.15 + Math.random() * 0.05, 0.5, 0.8); // F-type yellow-white
+        return new THREE.Color().setHSL(0.15 + random() * 0.05, 0.5, 0.8); // F-type yellow-white
       } else if (rand < 0.90) {
         return new THREE.Color().setHSL(0.55, 0.2, 0.95); // A-type white
       } else if (rand < 0.97) {
         return new THREE.Color().setHSL(0.58, 0.6, 0.85); // B-type blue-white
       } else {
-        return new THREE.Color().setHSL(0.6 + Math.random() * 0.05, 0.9, 0.7); // O-type blue
+        return new THREE.Color().setHSL(0.6 + random() * 0.05, 0.9, 0.7); // O-type blue
       }
     } else {
       // Middle-aged galaxy: Standard distribution (76% red, 12% orange, 8% yellow, 4% others)
       if (rand < 0.76) {
-        return new THREE.Color().setHSL(0.0 + Math.random() * 0.05, 1.0, 0.4); // M-type red
+        return new THREE.Color().setHSL(0.0 + random() * 0.05, 1.0, 0.4); // M-type red
       } else if (rand < 0.88) {
-        return new THREE.Color().setHSL(0.05 + Math.random() * 0.08, 0.9, 0.5); // K-type orange
+        return new THREE.Color().setHSL(0.05 + random() * 0.08, 0.9, 0.5); // K-type orange
       } else if (rand < 0.96) {
-        return new THREE.Color().setHSL(0.13 + Math.random() * 0.05, 0.8, 0.65); // G-type yellow
+        return new THREE.Color().setHSL(0.13 + random() * 0.05, 0.8, 0.65); // G-type yellow
       } else if (rand < 0.99) {
-        return new THREE.Color().setHSL(0.15 + Math.random() * 0.05, 0.5, 0.8); // F-type
+        return new THREE.Color().setHSL(0.15 + random() * 0.05, 0.5, 0.8); // F-type
       } else if (rand < 0.996) {
         return new THREE.Color().setHSL(0.55, 0.2, 0.95); // A-type white
       } else if (rand < 0.999) {
         return new THREE.Color().setHSL(0.58, 0.6, 0.85); // B-type blue-white
       } else {
-        return new THREE.Color().setHSL(0.6 + Math.random() * 0.05, 0.9, 0.7); // O-type blue
+        return new THREE.Color().setHSL(0.6 + random() * 0.05, 0.9, 0.7); // O-type blue
       }
     }
   }
@@ -166,7 +167,7 @@ export class Star {
 
     // Check for supernova at end of life (only 0.05% of stars go supernova)
     if (this.age >= this.lifetime && !this.isGoingSupernova) {
-      if (Math.random() < this.settings.activationChance) {
+      if (random() < this.settings.activationChance) {
         this.isGoingSupernova = true;
         return;
       }
@@ -177,14 +178,14 @@ export class Star {
 
     // Check civilization emergence
     if (!this.isActive && !this.hasDormantPlanet && this.canSupportLife) {
-      if (this.isOutsideCentralBulge() && Math.random() < this.settings.activationChance * deltaTime) {
+      if (this.isOutsideCentralBulge() && random() < this.settings.activationChance * deltaTime) {
         // Sim-clock timestamp (issue #37): activation must pause with the
         // sim, or handshake timings measured against it drift.
         this.activate(simTime);
       }
     } else if (this.isActive) {
       // Check for dormancy
-      if (Math.random() < this.settings.deactivationChance * deltaTime) {
+      if (random() < this.settings.deactivationChance * deltaTime) {
         this.deactivate();
       }
 
@@ -483,7 +484,7 @@ export class DustCloud {
         positions.getY(i),
         positions.getZ(i)
       );
-      const noise = 0.3 + Math.random() * 0.4; // Random size variation per vertex
+      const noise = 0.3 + random() * 0.4; // Random size variation per vertex
       vertex.multiplyScalar(noise);
       positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
     }
