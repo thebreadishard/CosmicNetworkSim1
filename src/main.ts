@@ -27,7 +27,9 @@ class CosmicNetworkSimulator {
     activeStars: null as HTMLElement | null,
     waveCount: null as HTMLElement | null,
     connectionCount: null as HTMLElement | null,
-    cameraPos: null as HTMLElement | null
+    cameraPos: null as HTMLElement | null,
+    simPausedRow: null as HTMLElement | null,
+    simPaused: null as HTMLElement | null
   };
   private lastStatsUpdate: number = 0;
   private statsUpdateInterval: number = 0.25; // Update 4 times per second instead of 60
@@ -80,6 +82,8 @@ class CosmicNetworkSimulator {
     this.statsElements.waveCount = document.getElementById('wave-count');
     this.statsElements.connectionCount = document.getElementById('connection-count');
     this.statsElements.cameraPos = document.getElementById('camera-pos');
+    this.statsElements.simPausedRow = document.getElementById('sim-paused-row');
+    this.statsElements.simPaused = document.getElementById('sim-paused');
   }
 
   private createScene(): THREE.Scene {
@@ -500,6 +504,10 @@ class CosmicNetworkSimulator {
       const pos = this.camera.position;
       this.statsElements.cameraPos.textContent = `${Math.round(pos.x)}, ${Math.round(pos.y)}, ${Math.round(pos.z)}`;
     }
+    if (this.statsElements.simPausedRow && this.statsElements.simPaused) {
+      this.statsElements.simPaused.textContent = stats.pausedGalaxies.toString();
+      this.statsElements.simPausedRow.hidden = stats.pausedGalaxies === 0;
+    }
   }
 
   private updateWaveVisibility(): void {
@@ -529,7 +537,7 @@ class CosmicNetworkSimulator {
     
     // Update simulation with time scaling and pause control
     if (!this.isPaused) {
-      this.networkManager.update(deltaTime * this.timeScale);
+      this.networkManager.update(deltaTime * this.timeScale, this.camera, this.timeScale);
       
       const stats = this.networkManager.getStats();
       
