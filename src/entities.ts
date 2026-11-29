@@ -28,17 +28,22 @@ export class Star {
   // Distance (world units) beyond which a civilization can thrive; per-galaxy
   // override for the catalog view, falls back to settings.minDistanceFromCenter
   private minLifeDistance: number;
+  // Per-galaxy star size multiplier (issue #24); 1 keeps procedural size.
+  // Combined with the active-state multiplier in activate/deactivate.
+  private baseScale: number;
 
-  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings, galaxyIndex: number = 0, minDistanceFromCenter?: number) {
+  constructor(position: THREE.Vector3, galaxyCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0), colorProfile: 'middle-aged' | 'young' | 'old' = 'middle-aged', settings?: SimulationSettings, galaxyIndex: number = 0, minDistanceFromCenter?: number, starScale?: number) {
     this.id = Star.nextId++;
     this.position = position;
     this.galaxyCenter = galaxyCenter.clone();
     this.settings = settings || new SimulationSettings();
     this.galaxyIndex = galaxyIndex;
     this.minLifeDistance = minDistanceFromCenter ?? this.settings.minDistanceFromCenter;
+    this.baseScale = starScale ?? 1;
     this.color = this.generateStarColor(colorProfile);
     this.baseColor = this.color.clone(); // Store original color
     this.mesh = this.createStarMesh();
+    this.mesh.scale.setScalar(this.baseScale);
     this.age = 0;
     this.lifetime = this.settings.starMinLifetime + Math.random() * this.settings.starLifetimeRange;
     this.hasDormantPlanet = false;
@@ -203,7 +208,7 @@ export class Star {
     this.emissionTimer = 0; // Emit first wave immediately
 
     // Make active stars larger and add bright light
-    this.mesh.scale.set(this.settings.activeStarScale, this.settings.activeStarScale, this.settings.activeStarScale);
+    this.mesh.scale.setScalar(this.baseScale * this.settings.activeStarScale);
     this.addLight(); // Create light only when active
 
     // Brighten color for active stars
@@ -222,7 +227,7 @@ export class Star {
     this.hasDormantPlanet = true;
 
     // Reset scale and remove light
-    this.mesh.scale.set(1, 1, 1);
+    this.mesh.scale.setScalar(this.baseScale);
     this.removeLight();
 
     // Reset color to normal

@@ -32,6 +32,13 @@ export interface GalaxyConfig {
   minDistanceFromCenter?: number;
   // Disk flattening for ellipsoid/irregular shapes (minor/major axis, 0-1)
   flattening?: number;
+  // Multiplier on the star mesh size for this galaxy (issue #24). Default 1
+  // keeps the procedural view unchanged; catalog galaxies scale stars with
+  // the galaxy radius so their relative size matches the procedural view.
+  starScale?: number;
+  // Per-galaxy vertical scatter of stars/dust in world units; falls back to
+  // the global diskThickness (10, tuned for procedural radius ~200).
+  diskThickness?: number;
 }
 
 export class SimulationSettings {

@@ -24,6 +24,9 @@ import { GalaxyConfig, GalaxyShape } from '../settings';
 const KPC_TO_WORLD_UNITS = 2;
 // Arcminutes per radian: physical radius = distance * (angular radius / this).
 const ARCMIN_PER_RADIAN = 3438;
+// Reference radius of the procedural galaxies (they are 180-240 units); used
+// to give catalog galaxies the same relative star size (issue #24).
+const PROCEDURAL_REFERENCE_RADIUS = 200;
 
 interface CatalogFeature {
   properties: {
@@ -271,6 +274,12 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
     const bulgeRadius = Math.max(0.5, radius * 0.25);
     const minDistanceFromCenter = Math.max(0.15, radius * 0.15);
 
+    // Issue #24: scale star size and disk thickness with the galaxy radius so
+    // their relative size matches the procedural view (star 0.15 on radius
+    // ~200 = 0.075%). The star-scale floor keeps the smallest dwarfs' stars
+    // visible; 1 keeps everything at the procedural absolute size.
+    const starScale = clamp(radius / PROCEDURAL_REFERENCE_RADIUS, 0.05, 1);
+
     configs.push({
       position: { x: center.x, y: center.y, z: center.z },
       radius,
@@ -290,6 +299,9 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
       flattening: g.axisRatio,
       centralBulgeRadius: bulgeRadius,
       minDistanceFromCenter,
+      starScale,
+      // Procedural galaxies scatter stars over 10 units on radius ~200 (5%).
+      diskThickness: radius * 0.05,
     });
   }
   return configs;
