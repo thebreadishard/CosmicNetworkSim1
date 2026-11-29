@@ -652,19 +652,20 @@ class CosmicNetworkSimulator {
   }
 
   /**
-   * Camera preset framing the active view: the whole Local Group in catalog
-   * view (Milky Way at the origin), or the procedural reference galaxy's arm.
+   * Camera preset giving a filled boot image in both views (issue #31):
+   * looking straight down at the reference galaxy's arm (config 0, the MW in
+   * catalog view). Procedural uses cameraInitialHeight (0.3x radius, inside
+   * the dense disk); catalog needs a higher vantage — 2x the MW radius —
+   * because the sparser real-scale disk shows no structure from within.
    */
   private applyViewCameraPreset(catalogView: boolean): void {
-    if (catalogView) {
-      this.camera.position.set(0, 900, 2400);
-      this.controls.target.set(0, 0, 0);
-    } else {
-      const armPos = this.networkManager.getArmPosition?.(0, 0, this.networkManager.settings.cameraInitialArmPosition);
-      if (armPos) {
-        this.camera.position.set(armPos.x, this.networkManager.settings.cameraInitialHeight, armPos.z);
-        this.controls.target.set(armPos.x, 0, armPos.z);
-      }
+    const height = catalogView
+      ? this.networkManager.referenceRadius * 2
+      : this.networkManager.settings.cameraInitialHeight;
+    const armPos = this.networkManager.getArmPosition?.(0, 0, this.networkManager.settings.cameraInitialArmPosition);
+    if (armPos) {
+      this.camera.position.set(armPos.x, height, armPos.z);
+      this.controls.target.set(armPos.x, 0, armPos.z);
     }
     this.camera.lookAt(this.controls.target);
     this.controls.update();

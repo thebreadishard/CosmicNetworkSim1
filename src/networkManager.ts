@@ -746,6 +746,14 @@ export class NetworkManager {
   }
 
   /**
+   * Radius of the first active galaxy (the camera preset's reference).
+   * Returns the procedural reference before initializeGalaxy has run.
+   */
+  get referenceRadius(): number {
+    return this.activeGalaxyConfigs[0]?.radius ?? this.settings.galaxyConfigs[0].radius;
+  }
+
+  /**
    * Rendering-only cull of connection lines too small to distinguish on
    * screen (issue #19). Called from the render loop every frame — including
    * while the simulation is paused — so visibility always tracks the camera.
