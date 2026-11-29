@@ -44,6 +44,13 @@ export interface GalaxyConfig {
   // keeps the procedural view unchanged; catalog galaxies scale stars with
   // the galaxy radius so their relative size matches the procedural view.
   starScale?: number;
+  // Connection-range multiplier for the view's reference galaxy (issue #36).
+  // maxConnectionDistance derives from armWidthFactor, which also sets the
+  // VISUAL arm width; this factor decouples the connection range from that
+  // look. The catalog Milky Way uses it to get the procedural relative
+  // range (5.5/3.5) without widening its drawn arms. Affects only the
+  // reference config's contribution to the view-wide maxConnectionDistance.
+  connectionRangeFactor?: number;
   // Per-galaxy vertical scatter of stars/dust in world units; falls back to
   // the global diskThickness (10, tuned for procedural radius ~200).
   diskThickness?: number;
