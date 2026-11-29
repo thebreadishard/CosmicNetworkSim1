@@ -299,6 +299,9 @@ let waveSphereGeometry: THREE.SphereGeometry | null = null;
 // Shell opacity relative to the ring's waveOpacity setting; kept low so
 // overlapping additive shells do not blow out.
 const WAVE_SHELL_OPACITY_FACTOR = 0.2;
+// Ring opacity relative to the waveOpacity setting; lower than the shell's
+// base so the thin bright ring line does not dominate the bubbles.
+const RING_OPACITY_FACTOR = 0.75;
 
 /**
  * Represents an expanding radio wave from a star
@@ -314,12 +317,20 @@ export class RadioWave {
   isActive: boolean;
   settings: SimulationSettings;
 
-  constructor(star: Star, settings?: SimulationSettings, galaxyRotation?: { x: number; y: number; z: number }) {
+  constructor(
+    star: Star,
+    settings?: SimulationSettings,
+    galaxyRotation?: { x: number; y: number; z: number },
+    maxRadius?: number
+  ) {
     this.star = star;
     this.origin = star.position.clone();
     this.radius = 0;
     this.settings = settings || new SimulationSettings();
-    this.maxRadius = this.settings.waveMaxRadius;
+    // A wave can only ever connect stars within maxConnectionDistance
+    // (updateConnections skips anything farther), so expanding beyond it is
+    // invisible in gameplay; callers pass the clamped value.
+    this.maxRadius = maxRadius ?? this.settings.waveMaxRadius;
     this.speed = this.settings.waveSpeed;
     this.isActive = true;
     this.line = this.createWaveLine(galaxyRotation);
@@ -344,7 +355,7 @@ export class RadioWave {
     const material = new THREE.LineBasicMaterial({
       color: this.settings.waveColor,
       transparent: true,
-      opacity: this.settings.waveOpacity
+      opacity: this.settings.waveOpacity * RING_OPACITY_FACTOR
     });
     const line = new THREE.Line(geometry, material);
     line.position.copy(this.origin);
@@ -403,7 +414,7 @@ export class RadioWave {
     // Fade out as it expands
     const fade = 1 - this.radius / this.maxRadius;
     const lineMaterial = this.line.material as THREE.LineBasicMaterial;
-    lineMaterial.opacity = 0.6 * fade;
+    lineMaterial.opacity = this.settings.waveOpacity * RING_OPACITY_FACTOR * fade;
     const shellMaterial = this.mesh.material as THREE.MeshBasicMaterial;
     shellMaterial.opacity = this.settings.waveOpacity * WAVE_SHELL_OPACITY_FACTOR * fade;
   }

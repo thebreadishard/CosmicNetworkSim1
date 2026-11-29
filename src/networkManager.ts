@@ -435,7 +435,15 @@ export class NetworkManager {
       if (this.simLod.isDormant(star.galaxyIndex)) continue;
       star.update(deltaTime);
       if (star.consumeEmission()) {
-        const wave = new RadioWave(star, this.settings, this.lastGalaxies[star.galaxyIndex]?.config?.rotation);
+        const wave = new RadioWave(
+          star,
+          this.settings,
+          this.lastGalaxies[star.galaxyIndex]?.config?.rotation,
+          // Waves cannot connect anything beyond maxConnectionDistance
+          // (updateConnections skips those pairs), so cap the front there;
+          // in catalog view this is far smaller than waveMaxRadius.
+          Math.min(this.settings.waveMaxRadius, this.maxConnectionDistance)
+        );
         this.addWave(wave);
       }
 
