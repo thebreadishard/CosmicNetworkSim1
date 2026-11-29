@@ -192,9 +192,10 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
     // Axis ratio from "WxH": visual inclination proxy (catalog has no 3D
     // inclination). Round shapes get a mild default flattening.
     const dims = (props.dim ?? '').split('x');
+    const major = parseFloat(dims[0]);
     const minor = parseFloat(dims[1] ?? '');
-    const axisRatio = Number.isFinite(minor) && minor > 0
-      ? clamp(minor / Math.max(1, parseFloat(dims[0])), 0.15, 1)
+    const axisRatio = Number.isFinite(minor) && minor > 0 && Number.isFinite(major) && major > 0
+      ? clamp(minor / major, 0.15, 1)
       : 0.6;
 
     const starCount =
@@ -214,12 +215,30 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
     });
   }
 
+  // Reference contract: the first config anchors the connection scale
+  // (NetworkManager maxConnectionDistance), so the Milky Way must come
+  // first; the rest are ordered brightest first for determinism.
+  mapped.sort((a, b) =>
+    a.id === 'MilkyWay' ? -1 : b.id === 'MilkyWay' ? 1 : b.starCount - a.starCount
+  );
+
   // Scale down proportionally when the class counts exceed the budget.
   const totalWanted = mapped.reduce((sum, g) => sum + g.starCount, 0);
   const scale = totalWanted > starBudget ? starBudget / totalWanted : 1;
 
+  // Floor at 20 stars per galaxy so none vanish entirely; if the floored
+  // counts overflow the budget (only with a very low budget), rescale once
+  // with a floor of 1 instead.
+  let counts = mapped.map(g => Math.max(20, Math.floor(g.starCount * scale)));
+  const flooredTotal = counts.reduce((sum, c) => sum + c, 0);
+  if (flooredTotal > starBudget) {
+    const rescale = starBudget / flooredTotal;
+    counts = counts.map(c => Math.max(1, Math.floor(c * rescale)));
+  }
+
   const configs: GalaxyConfig[] = [];
-  for (const g of mapped) {
+  for (let i = 0; i < mapped.length; i++) {
+    const g = mapped[i];
     const dir = skyDirection(g.raDeg, g.decDeg);
     const distUnits = g.distanceKpc * KPC_TO_WORLD_UNITS;
     const center = dir.multiplyScalar(distUnits);
@@ -245,7 +264,7 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
       armWidthFactor: 5.5,
       centralBulgeFraction: g.shape === 'spiral' ? 0.15 : 0,
       ageProfile: g.shape === 'irregular' ? 'young' : g.shape === 'ellipsoid' ? 'old' : 'middle-aged',
-      starCount: Math.max(20, Math.floor(g.starCount * scale)),
+      starCount: counts[i],
       // Inclination from projected axis ratio; azimuth from sky position.
       rotation: {
         x: Math.acos(g.axisRatio),
