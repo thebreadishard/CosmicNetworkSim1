@@ -166,7 +166,7 @@ export class NetworkManager {
 
   /** Shared star bookkeeping for all shape generators. */
   private addStar(position: Vector3, center: Vector3, profile: 'young' | 'middle-aged' | 'old', config: GalaxyConfig | undefined, galaxyIndex: number): void {
-    const star = new Star(position, center, profile, this.settings, galaxyIndex, config?.minDistanceFromCenter);
+    const star = new Star(position, center, profile, this.settings, galaxyIndex, config?.minDistanceFromCenter, config?.starScale);
     this.stars.push(star);
     this.scene.add(star.mesh);
   }
@@ -180,6 +180,7 @@ export class NetworkManager {
         const twist = g.config?.armCurveFactor ?? this.settings.armCurveFactor;
         const armWidthFactor = g.config?.armWidthFactor ?? this.settings.armWidthFactor;
         const armWidth = armWidthFactor * (g.radius * this.settings.dustCloudArmWidthMultiplier);
+        const diskThickness = g.config?.diskThickness ?? this.settings.diskThickness;
 
         for (let a = 0; a < g.arms; a++) {
           for (let s = 0; s < Math.ceil(perG / g.arms); s++) {
@@ -192,7 +193,7 @@ export class NetworkManager {
             const perp = (Math.random() - 0.5) * armWidth;
             const localPos = new Vector3(
               Math.cos(angle) * r - Math.sin(angle) * perp,
-              (Math.random() - 0.5) * this.settings.diskThickness * this.settings.dustCloudThicknessFactor,
+              (Math.random() - 0.5) * diskThickness * this.settings.dustCloudThicknessFactor,
               Math.sin(angle) * r + Math.cos(angle) * perp
             );
             
@@ -264,6 +265,7 @@ export class NetworkManager {
     const twist = config?.armCurveFactor ?? this.settings.armCurveFactor;
     const armWidthFactor = config?.armWidthFactor ?? this.settings.armWidthFactor;
     const armWidth = armWidthFactor * (radius * this.settings.spiralArmWidthMultiplier);
+    const diskThickness = config?.diskThickness ?? this.settings.diskThickness;
     const bulgeFraction = config?.centralBulgeFraction ?? this.settings.centralBulgeFraction;
     const ageProfile = config?.ageProfile ?? 'middle-aged';
     const bulgeRadius = config?.centralBulgeRadius ?? this.settings.centralBulgeRadius;
@@ -308,7 +310,7 @@ export class NetworkManager {
       const perpNoise = (Math.random() - 0.5) * armWidth;
       const localPos = this.rotateLocal(new Vector3(
         Math.cos(angle) * r - Math.sin(angle) * perpNoise,
-        (Math.random() - 0.5) * this.settings.diskThickness,
+        (Math.random() - 0.5) * diskThickness,
         Math.sin(angle) * r + Math.cos(angle) * perpNoise
       ), config?.rotation);
 
