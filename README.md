@@ -99,6 +99,18 @@ src/
 - **Static Dust Clouds**: 270 clouds with no movement calculations
 - **Resource Management**: Proper Three.js geometry/material disposal prevents memory leaks
 
+## 📚 Data Sources
+
+The catalog view renders the Local Group from
+[`src/data/local-group-galaxies.json`](src/data/local-group-galaxies.json), which is
+`lg.min.geojson` from **Celestial Data** (Diego Hernangómez, derived from d3-celestial by
+Olaf Frohn, 2015):
+
+- Project: <https://dieghernan.github.io/celestial_data/> · <https://github.com/dieghernan/celestial_data>
+- Preferred citation: Frohn O, Hernangómez D (2023). "Celestial Data."
+  <https://doi.org/10.5281/zenodo.7561601>, <https://dieghernan.github.io/celestial_data/>
+- License: BSD 3-Clause, © 2023 Olaf Frohn & Diego Hernangómez
+
 ## 🧪 Development
 
 ```bash
