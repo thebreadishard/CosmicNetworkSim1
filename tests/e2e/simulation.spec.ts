@@ -14,6 +14,18 @@ function parseIntFromSelector(text: string) {
 }
 
 test('galaxy simulation visual flow', async ({ page }) => {
+  // Kleinere sterrenpopulatie voor deze test: de test checkt de visuele flow
+  // (groene verbindingen), niet de schaal. Met de vaste-quantumstappen (#41)
+  // loopt de sim bij lage fps trager dan wall-clock, dus wachten we op
+  // sim-state in plaats van vaste tijden.
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    const key = 'cosmicNetworkSimSettings';
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    stored.maxStars = 3000;
+    stored.activationChance = 0.02; // more civs → connections form quickly
+    localStorage.setItem(key, JSON.stringify(stored));
+  });
   await page.goto('http://localhost:3000');
 
   // 1. Always click start to ensure simulation runs
@@ -38,8 +50,11 @@ test('galaxy simulation visual flow', async ({ page }) => {
   await expect(page.locator('#active-stars')).not.toHaveText('0');
 
 
-  // 5. Wacht altijd 30 seconden zodat verbindingen zichtbaar zijn in beeld
-  await page.waitForTimeout(30000);
+  // 5. Wacht tot er enkele verbindingen zijn (conditie i.p.v. vaste 30s)
+  await page.waitForFunction(() => {
+    const el = document.getElementById('connection-count');
+    return el && parseInt(el.textContent || '0', 10) >= 10;
+  }, null, { timeout: 60000 });
 
   // 6. Hide radio waves
   await page.click('#toggle-waves-btn');

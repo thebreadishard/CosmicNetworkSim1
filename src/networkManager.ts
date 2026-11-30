@@ -14,9 +14,10 @@ import { ArmGlow } from './armGlow';
  * Responsible for creation, updates, and statistics.
  */
 
-// Cap on accumulated sim time per rendered frame (issue #41): beyond this the
-// sim runs in slow motion rather than hitching after a background tab.
-const MAX_STEP_ACCUMULATOR_SECONDS = 0.25;
+// Cap on accumulated sim time per rendered frame (issue #41): at most two
+// fixed quanta per frame, so a slow frame costs ≤2x and the sim degrades to
+// slow motion instead of hitching (e.g. background tab).
+const MAX_STEP_ACCUMULATOR_SECONDS = 4 * NOMINAL_STEP_SECONDS;
 
 export class NetworkManager {
   scene: Scene;
