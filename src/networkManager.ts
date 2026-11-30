@@ -794,9 +794,10 @@ export class NetworkManager {
   }
 
   getStats() {
-    // Totals cover only live (non-dormant) galaxies, so the HUD reflects what
-    // is actually visible/simulating; the LOD row separately counts dormant
-    // galaxies (issue #48).
+    // Activity totals (civs/waves/connections) cover only live (non-dormant)
+    // galaxies, so the HUD reflects what is actually visible/simulating;
+    // starCount stays the full catalog size and the LOD row separately counts
+    // dormant galaxies (issue #48).
     const isLive = (galaxyIndex: number) => !this.simLod.isDormant(galaxyIndex);
     const activeStars = this.stars.filter(s => s.isActive && isLive(s.galaxyIndex)).length;
     return {
