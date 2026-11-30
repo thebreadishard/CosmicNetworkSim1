@@ -1,13 +1,13 @@
 # 🌌 Cosmic Network Simulator
 
-A real-time 3D visualization of galactic civilizations emerging and connecting through radio wave communication across three spiral galaxies containing tens of thousands of stars.
+A real-time 3D visualization of galactic civilizations emerging and connecting through radio wave communication across the ~130 galaxies of the Local Group (real catalog data), containing tens of thousands of stars.
 
 ![Cosmic Network Simulator](./docs/screenshot.png)
 
 ## ✨ Features
 
-- **Three Distinct Galaxies**: Middle-aged 3-arm spiral, old 2-arm tight spiral, and young 4-arm loose spiral, each with unique characteristics and positioned in 3D space
-- **Dynamic Civilization Emergence**: Stars randomly develop intelligent life based on configurable probability (0.05% per frame)
+- **Local Group Catalog**: ~130 real galaxies (positions, morphology, sizes) from the Celestial Data catalog, rendered with per-morphology star distributions
+- **Dynamic Civilization Emergence**: Stars randomly develop intelligent life based on configurable probability (0.05% per second)
 - **Radio Wave Propagation**: Visual expanding radio waves emitted from active civilizations (max 30 units radius)
 - **Automatic Network Formation**: Connections form via two-way handshake when both stars have been active long enough for light-speed round-trip communication
 - **Spiral Arm Glow**: Subtle luminous effect along galaxy spiral arms using additive blending
@@ -48,7 +48,8 @@ npm run preview
 
 ## 🎮 Controls
 
-- **Mouse Drag**: Rotate camera view
+- **LMB Drag**: Rotate camera view
+- **RMB Drag / WASD**: Pan camera (move focus to another galaxy)
 - **Mouse Wheel**: Zoom in/out
 - **▶️ Play/Pause**: Start/stop simulation
 - **🔄 Reset**: Restart with saved settings
@@ -75,13 +76,20 @@ Settings persist in browser localStorage.
 
 ```
 src/
-├── main.ts              # Application entry point, scene setup
+├── main.ts              # Application entry point, scene setup, render loop
 ├── networkManager.ts    # Galaxy generation, simulation state
 ├── entities.ts          # Star, RadioWave, Connection, DustCloud classes
 ├── settings.ts          # Configuration management
 ├── armGlow.ts           # Spiral arm glow effects
 ├── spatialGrid.ts       # Spatial partitioning for performance
-└── styles.css          # UI styling
+├── simLod.ts            # Sim-level LOD: far galaxies dormant, repay time debt on return
+├── connectionLod.ts     # Hides connection lines below an on-screen pixel threshold
+├── galaxyGlow.ts        # Glow sprites for galaxies too small on screen
+├── catalog/
+│   └── localGroup.ts    # Maps the Local Group GeoJSON catalog onto the GalaxyConfig pipeline
+├── data/
+│   └── local-group-galaxies.json  # Celestial Data catalog (see Data Sources)
+└── styles.css           # UI styling
 ```
 
 ### Key Technologies
@@ -96,7 +104,7 @@ src/
 - **Spatial Partitioning**: O(n²) → O(n) for wave/dust/connection checks using grid-based spatial hashing
 - **Smart Connection Logic**: Two-way handshake timing eliminates need for wave intersection testing
 - **Dynamic Lighting**: Only active stars emit point lights (~99.5% reduction, only active civilizations)
-- **Static Dust Clouds**: 270 clouds with no movement calculations
+- **Static Dust Clouds**: Dust is placed once per spiral galaxy (30 clouds), no movement calculations
 - **Resource Management**: Proper Three.js geometry/material disposal prevents memory leaks
 
 ## 📚 Data Sources
@@ -131,6 +139,8 @@ Real-time metrics shown in UI:
 - Currently active civilizations (with "ended" indicator)
 - Active radio waves propagating
 - Network connections established
+- Galaxies paused by sim-LOD (too small on screen; they repay their time debt when zoomed back in)
+- Camera position
 
 ## 🤝 Contributing
 
@@ -147,7 +157,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [ ] Code coverage reporting
 - [ ] Interactive tutorial/onboarding
 - [ ] Export simulation data (JSON/CSV)
-- [ ] More galaxy types (elliptical, irregular)
+- [x] More galaxy types (elliptical, irregular) — via the Local Group catalog morphologies
 - [ ] Custom galaxy designer
 - [ ] Time-lapse recording
 
