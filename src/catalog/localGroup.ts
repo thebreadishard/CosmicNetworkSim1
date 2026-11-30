@@ -113,8 +113,13 @@ const CURATED_MORPHOLOGY: Record<string, {
   armWidthFactor?: number;
   radiusKpc?: number;
   centralBulgeFraction?: number;
+  connectionRangeFactor?: number;
 }> = {
-  MilkyWay: { arms: 4, armWidthFactor: 3.5, radiusKpc: 15, centralBulgeFraction: 0.2 },
+  MilkyWay: { arms: 4, armWidthFactor: 3.5, radiusKpc: 15, centralBulgeFraction: 0.2,
+              // 5.5/3.5: equalize the connection range with the procedural
+              // reference (procedural armWidthFactor default 5.5 in
+              // settings.ts) without widening the drawn arms (issue #36).
+              connectionRangeFactor: 5.5 / 3.5 },
 };
 
 /**
@@ -289,6 +294,7 @@ export function buildCatalogGalaxyConfigs(starBudget: number): GalaxyConfig[] {
       arms: curated?.arms ?? (g.shape === 'spiral' ? 2 + Math.floor(stableHash01(g.id) * 2) : 0),
       armCurveFactor: 5,
       armWidthFactor: curated?.armWidthFactor ?? 5.5,
+      connectionRangeFactor: curated?.connectionRangeFactor,
       centralBulgeFraction: curated?.centralBulgeFraction ?? (g.shape === 'spiral' ? 0.15 : 0),
       ageProfile: g.shape === 'irregular' ? 'young' : g.shape === 'ellipsoid' ? 'old' : 'middle-aged',
       starCount: counts[i],

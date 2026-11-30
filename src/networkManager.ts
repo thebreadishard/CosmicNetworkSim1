@@ -109,11 +109,16 @@ export class NetworkManager {
     this.simTime = 0;
 
     // Connection scale follows the active set's reference galaxy (first
-    // config; the catalog mapper puts the Milky Way first).
+    // config; the catalog mapper puts the Milky Way first). The optional
+    // connectionRangeFactor decouples the range from the VISUAL arm width
+    // (issue #36): the MW's curated armWidthFactor 3.5 would give 9.8% of
+    // the galaxy radius as range vs the procedural 15.4%, halving the
+    // candidate-neighbor density and with it connection parity.
     const reference = this.activeGalaxyConfigs[0];
     this.maxConnectionDistance =
       reference.armWidthFactor * reference.radius *
-      this.settings.spiralArmWidthMultiplier * 0.4;
+      this.settings.spiralArmWidthMultiplier * 0.4 *
+      (reference.connectionRangeFactor ?? 1);
     // Same view factor drives wave speed (issue #28): procedural configs
     // give 1, the catalog's smaller reference galaxy scales speed down so
     // wave expansion and connection pacing match the procedural relative
@@ -576,20 +581,20 @@ export class NetworkManager {
     for (const starA of activeStars) {
       // Only check nearby stars using spatial grid (much faster than O(n²))
       const nearbyStars = this.starGrid.queryRadius(starA.position, this.maxConnectionDistance);
-      
+
       for (const starB of nearbyStars) {
         if (starA === starB) continue;
-        
+
         // Create consistent pair key using star IDs to avoid duplicate checks
         const minId = Math.min(starA.id, starB.id);
         const maxId = Math.max(starA.id, starB.id);
         const pairKey = `${minId}-${maxId}`;
         if (checkedPairs.has(pairKey)) continue;
         checkedPairs.add(pairKey);
-        
+
         // Calculate distance between stars
         const distance = starA.position.distanceTo(starB.position);
-        
+
         // Skip if too far apart
         if (distance > this.maxConnectionDistance) continue;
         
@@ -706,22 +711,22 @@ export class NetworkManager {
 
   createConnection(starA: Star, starB: Star) {
     // Check if connection already exists using star IDs
-    const existingConnection = this.connections.some(c => 
-      (c.star1.id === starA.id && c.star2.id === starB.id) || 
+    const existingConnection = this.connections.some(c =>
+      (c.star1.id === starA.id && c.star2.id === starB.id) ||
       (c.star1.id === starB.id && c.star2.id === starA.id)
     );
     if (existingConnection) return;
-    
+
     // Check distance limit from settings
     const distance = starA.position.distanceTo(starB.position);
     if (distance > this.maxConnectionDistance) return;
-    
+
     // Check if either star is inside a dust cloud
     if (this.isStarInDustCloud(starA) || this.isStarInDustCloud(starB)) return;
-    
+
     // Check if connection would pass through a dust cloud
     if (this.isBlockedByDust(starA.position, starB.position)) return;
-    
+
     const conn = new Connection(starA, starB);
     this.connections.push(conn);
     this.scene.add(conn.line);
