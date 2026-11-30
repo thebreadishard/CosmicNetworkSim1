@@ -154,8 +154,8 @@ class CosmicNetworkSimulator {
 
   private createControls(settings: SimulationSettings): OrbitControls {
     const controls = new OrbitControls(this.camera, this.renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = settings.controlsDampingFactor;
+    // No damping (issue #23): the view must stop the moment the mouse is
+    // released; 1:1 drag and instant zoom feel direct, not steppy.
     controls.minDistance = settings.controlsMinDistance;
     controls.maxDistance = settings.controlsMaxDistance;
     controls.target.set(185, 0, 125);
@@ -604,7 +604,6 @@ class CosmicNetworkSimulator {
     this.camera.near = saved.cameraNear;
     this.camera.far = saved.cameraFar;
     this.camera.updateProjectionMatrix();
-    this.controls.dampingFactor = saved.controlsDampingFactor;
     this.controls.minDistance = saved.controlsMinDistance;
     this.controls.maxDistance = saved.controlsMaxDistance;
 
