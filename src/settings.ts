@@ -168,7 +168,8 @@ export class SimulationSettings {
   cameraFar: number = 8000;
   
   // Camera Controls
-  controlsDampingFactor: number = 0.05;
+  // No damping setting (issue #23): the camera stops the moment the mouse
+  // is released; OrbitControls' damping (enableDamping) stays off.
   controlsMinDistance: number = 10;
   controlsMaxDistance: number = 5000;
   controlsKeyPanSpeed: number = 50;
@@ -438,7 +439,6 @@ export class SimulationSettings {
     this.dustCloudRadialEnd = Math.max(0, Math.min(1, this.dustCloudRadialEnd));
     this.spiralYoungStarRadiusFraction = Math.max(0, Math.min(1, this.spiralYoungStarRadiusFraction));
     this.backgroundStarOpacity = Math.max(0, Math.min(1, this.backgroundStarOpacity));
-    this.controlsDampingFactor = Math.max(0.001, Math.min(0.5, this.controlsDampingFactor));
     this.spiralRadialDistributionPower = Math.max(0.1, Math.min(2, this.spiralRadialDistributionPower));
     this.starAgingFadeFactor = Math.max(0.1, this.starAgingFadeFactor);
     this.starMinAgingOpacity = Math.max(0, Math.min(1, this.starMinAgingOpacity));
