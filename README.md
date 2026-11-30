@@ -7,7 +7,7 @@ A real-time 3D visualization of galactic civilizations emerging and connecting t
 ## ✨ Features
 
 - **Local Group Catalog**: ~130 real galaxies (positions, morphology, sizes) from the Celestial Data catalog, rendered with per-morphology star distributions
-- **Dynamic Civilization Emergence**: Stars randomly develop intelligent life based on configurable probability (0.05% per frame)
+- **Dynamic Civilization Emergence**: Stars randomly develop intelligent life based on configurable probability (0.05% per second)
 - **Radio Wave Propagation**: Visual expanding radio waves emitted from active civilizations (max 30 units radius)
 - **Automatic Network Formation**: Connections form via two-way handshake when both stars have been active long enough for light-speed round-trip communication
 - **Spiral Arm Glow**: Subtle luminous effect along galaxy spiral arms using additive blending
@@ -104,7 +104,7 @@ src/
 - **Spatial Partitioning**: O(n²) → O(n) for wave/dust/connection checks using grid-based spatial hashing
 - **Smart Connection Logic**: Two-way handshake timing eliminates need for wave intersection testing
 - **Dynamic Lighting**: Only active stars emit point lights (~99.5% reduction, only active civilizations)
-- **Static Dust Clouds**: 270 clouds with no movement calculations
+- **Static Dust Clouds**: Dust is placed once per spiral galaxy (30 clouds), no movement calculations
 - **Resource Management**: Proper Three.js geometry/material disposal prevents memory leaks
 
 ## 📚 Data Sources
@@ -139,6 +139,8 @@ Real-time metrics shown in UI:
 - Currently active civilizations (with "ended" indicator)
 - Active radio waves propagating
 - Network connections established
+- Galaxies paused by sim-LOD (too small on screen; they repay their time debt when zoomed back in)
+- Camera position
 
 ## 🤝 Contributing
 
@@ -155,7 +157,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [ ] Code coverage reporting
 - [ ] Interactive tutorial/onboarding
 - [ ] Export simulation data (JSON/CSV)
-- [ ] More galaxy types (elliptical, irregular)
+- [x] More galaxy types (elliptical, irregular) — via the Local Group catalog morphologies
 - [ ] Custom galaxy designer
 - [ ] Time-lapse recording
 
