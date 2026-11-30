@@ -4,7 +4,7 @@ import { Star, RadioWave, Connection, DustCloud } from './entities';
 import { SimLod, CATCH_UP_BUDGET_MS, NOMINAL_STEP_SECONDS } from './simLod';
 import { updateConnectionVisibility } from './connectionLod';
 import { SimulationSettings, GalaxyConfig } from './settings';
-import { buildCatalogGalaxyConfigs } from './catalog/localGroup';
+import { buildCatalogGalaxyConfigs, PROCEDURAL_REFERENCE_RADIUS } from './catalog/localGroup';
 import { SpatialGrid } from './spatialGrid';
 import { ArmGlow } from './armGlow';
 
@@ -35,21 +35,18 @@ export class NetworkManager {
     count: number;
     config?: GalaxyConfig;
   }> = [];
-  // Configs actually used by the last initializeGalaxy: the procedural
-  // galaxyConfigs, or catalog-derived ones in catalog view (issue #4).
+  // Configs actually used by the last initializeGalaxy: catalog-derived
+  // ones (issue #30: the catalog view is the only view).
   private activeGalaxyConfigs: GalaxyConfig[] = [];
   // Connection distance derived from the active set's reference galaxy
   // (first config). Catalog dwarfs are far smaller than procedural galaxies,
   // so the connection scale must follow the view, not the global setting.
   private maxConnectionDistance: number;
 
-  // Wave speed scaled by the same view factor (issue #28): waves are
-  // visually a fraction of the galaxy in both views, and the handshake
-  // (2*distance/waveSpeed) paces connections identically in relative terms.
-  // settings.maxConnectionDistance always reads the procedural reference
-  // config, so this is 1 for the procedural view. Precomputed so wave
-  // creation and the handshake share one expression.
-  private waveSpeedScale: number;
+  // Wave speed in world units/s (issue #28 calibrated it relatively to the
+  // reference galaxy; with the single catalog view, #30, no view-scale
+  // factor remains). Precomputed so wave creation and the handshake share
+  // one expression.
   private scaledWaveSpeed: number;
 
   // Spatial partitioning for performance
@@ -67,7 +64,6 @@ export class NetworkManager {
     this.settings = settings ?? new SimulationSettings();
     this.settings.sanitize();
     this.maxConnectionDistance = this.settings.maxConnectionDistance;
-    this.waveSpeedScale = 1;
     this.scaledWaveSpeed = this.settings.waveSpeed;
     
     // Initialize spatial grids with appropriate cell sizes
@@ -93,14 +89,11 @@ export class NetworkManager {
     );
   }
 
-  // Builds the configured galaxies; star counts come from galaxyConfigs.
+  // Builds the configured galaxies; star counts come from the catalog
+  // configs (issue #30: the catalog view is the only view).
   initializeGalaxy() {
     this.clearSceneObjects();
-    // Catalog view (issue #4) swaps the procedural configs for
-    // catalog-derived ones; the simulation logic itself is identical.
-    this.activeGalaxyConfigs = this.settings.catalogView
-      ? buildCatalogGalaxyConfigs(this.settings.maxStars)
-      : this.settings.galaxyConfigs;
+    this.activeGalaxyConfigs = buildCatalogGalaxyConfigs(this.settings.maxStars);
     this.lastGalaxies = [];
     // Fresh galaxies start active with no time debt; drop pending catch-ups
     this.simLod.reset(this.activeGalaxyConfigs.length);
@@ -108,8 +101,8 @@ export class NetworkManager {
     // Fresh sim clock: old activation timestamps are gone with the stars
     this.simTime = 0;
 
-    // Connection scale follows the active set's reference galaxy (first
-    // config; the catalog mapper puts the Milky Way first). The optional
+    // Connection scale follows the reference galaxy (first config; the
+    // catalog mapper puts the Milky Way first). The optional
     // connectionRangeFactor decouples the range from the VISUAL arm width
     // (issue #36): the MW's curated armWidthFactor 3.5 would give 9.8% of
     // the galaxy radius as range vs the procedural 15.4%, halving the
@@ -119,12 +112,13 @@ export class NetworkManager {
       reference.armWidthFactor * reference.radius *
       this.settings.spiralArmWidthMultiplier * 0.4 *
       (reference.connectionRangeFactor ?? 1);
-    // Same view factor drives wave speed (issue #28): procedural configs
-    // give 1, the catalog's smaller reference galaxy scales speed down so
-    // wave expansion and connection pacing match the procedural relative
-    // speed.
-    this.waveSpeedScale = this.maxConnectionDistance / this.settings.maxConnectionDistance;
-    this.scaledWaveSpeed = this.settings.waveSpeed * this.waveSpeedScale;
+    // Wave speed (issue #28 calibration): settings.waveSpeed is defined in
+    // world units/s on the historical procedural reference radius (200), a
+    // relative expansion of 2.5%/s. Scale it to the reference galaxy so the
+    // approved pacing survives the single-view re-anchor (#30): with the MW
+    // (radius 30, #46 range factor) this equals the old view-relative speed.
+    this.scaledWaveSpeed =
+      this.settings.waveSpeed * reference.radius / PROCEDURAL_REFERENCE_RADIUS;
     // Recreate the star grid so its cell size tracks the connection distance
     this.starGrid = new SpatialGrid<Star>(
       this.maxConnectionDistance,
@@ -816,10 +810,13 @@ export class NetworkManager {
 
   /**
    * Radius of the first active galaxy (the camera preset's reference).
-   * Returns the procedural reference before initializeGalaxy has run.
+   * Returns the catalog MW radius before initializeGalaxy has run.
    */
   get referenceRadius(): number {
-    return this.activeGalaxyConfigs[0]?.radius ?? this.settings.galaxyConfigs[0].radius;
+    // Fallback for the boot window before initializeGalaxy: derive from the
+    // same mapper (MW first) instead of duplicating the curated radius.
+    return this.activeGalaxyConfigs[0]?.radius ??
+      buildCatalogGalaxyConfigs(this.settings.maxStars)[0].radius;
   }
 
   /**

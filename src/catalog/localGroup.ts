@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import catalogJson from '../data/local-group-galaxies.json';
-import { GalaxyConfig, GalaxyShape } from '../settings';
+import type { GalaxyConfig, GalaxyShape } from '../settings';
 
 /**
  * Local Group catalog view (issue #4).
@@ -24,9 +24,11 @@ import { GalaxyConfig, GalaxyShape } from '../settings';
 const KPC_TO_WORLD_UNITS = 2;
 // Arcminutes per radian: physical radius = distance * (angular radius / this).
 const ARCMIN_PER_RADIAN = 3438;
-// Reference radius of the procedural galaxies (they are 180-240 units); used
-// to give catalog galaxies the same relative star size (issue #24).
-const PROCEDURAL_REFERENCE_RADIUS = 200;
+// Historical calibration anchor (issue #30): the removed procedural view's
+// reference radius, kept so relative star size (issue #24), cloud size
+// (issue #29) and wave speed (issue #28) stay calibrated to the originally
+// approved proportions.
+export const PROCEDURAL_REFERENCE_RADIUS = 200;
 // Fixed GMC population per catalog spiral (issue #29): independent of how
 // many galaxies the view shows, unlike the procedural count split.
 const DUST_CLOUDS_PER_SPIRAL = 30;

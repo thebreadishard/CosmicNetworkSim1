@@ -58,7 +58,8 @@ from rendering.
 3. Sim-level LOD: pause civilization/network updates for far galaxies
    (separate from rendering).
 4. Real-data view, read-only: render catalog galaxies without changing
-   simulation mechanics; toggle off by default.
+   simulation mechanics. (Issue #30 made the catalog view the only view;
+   the procedural option survives only in git history.)
 5. Cosmic web layer: filament visuals at the far level.
 
 ## Commands
@@ -70,9 +71,9 @@ from rendering.
   expects the dev server on `localhost:3000`)
 - Unit tests: `npm run test:unit` (Vitest; `tests/unit/`, pure simulation
   mechanics in a Node environment, no browser or dev server needed)
-- Behavioral probe: `node tests/probes/parity.mjs --view both --duration 60`
-  (Playwright; boots into the requested view(s) in parallel browser contexts,
-  samples HUD counters, writes screenshots + JSON report to `probe-artifacts/`;
+- Behavioral probe: `node tests/probes/smoke.mjs --duration 60`
+  (Playwright; boots the catalog view — the only view since #30 — samples HUD
+  counters, writes screenshots + JSON report to `probe-artifacts/`;
   expects the dev server on `localhost:3000`)
 
 ## Conventions

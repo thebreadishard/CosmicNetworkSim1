@@ -3,6 +3,8 @@
  * All "magic numbers" are configured here
  */
 
+import { buildCatalogGalaxyConfigs } from './catalog/localGroup';
+
 /**
  * Rendered galaxy shape. 'spiral' is the procedural default; the catalog
  * view (issue #4) also produces ellipsoids and irregulars.
@@ -66,7 +68,8 @@ export class SimulationSettings {
   minDistanceFromCenter: number = 50;
   diskRadius: number = 500;
   diskThickness: number = 10;
-  // Note: armCurveFactor, armWidthFactor, centralBulgeFraction are now per-galaxy in galaxyConfigs
+  // Note: armCurveFactor, armWidthFactor, centralBulgeFraction are per-galaxy
+  // in the catalog configs (see buildCatalogGalaxyConfigs).
   // These remain as fallbacks for any legacy code
   centralBulgeFraction: number = 0.15;
   armWidthFactor: number = 5.5;
@@ -92,11 +95,15 @@ export class SimulationSettings {
   waveSegments: number = 64;
 
   // Network Connections
-  // Maximum distance is 40% of spiral arm width to keep connections within same arm
-  // Use the first galaxy's config as reference (the one in initial view)
+  // Maximum distance is 40% of spiral arm width to keep connections within
+  // same arm, anchored to the view's reference galaxy (the catalog mapper
+  // puts the Milky Way first — issue #30: the catalog view is the only view).
+  // Since #46 the MW's relative range equals the historical procedural one,
+  // so this getter and NetworkManager's per-view derivation agree.
   get maxConnectionDistance(): number {
-    const config = this.galaxyConfigs[0];
-    return config.armWidthFactor * config.radius * this.spiralArmWidthMultiplier * 0.4;
+    const config = buildCatalogGalaxyConfigs(this.maxStars)[0];
+    return config.armWidthFactor * config.radius * this.spiralArmWidthMultiplier * 0.4 *
+      (config.connectionRangeFactor ?? 1);
   }
 
   // Star Birth
@@ -108,51 +115,9 @@ export class SimulationSettings {
   starGeometryRadius: number = 0.15;
   starGeometrySegments: number = 12;
 
-  // Galaxy Layout (fixed positions for deterministic galaxies)
-  // Each galaxy has unique characteristics for variety.
-  // starCount is the single source of truth for star numbers (per galaxy);
-  // see the note at "Initial Simulation Parameters".
-  galaxyConfigs: GalaxyConfig[] = [
-    // Galaxy 0: The one in initial view - keep as original
-    {
-      position: { x: -450, y: -120, z: -150 },
-      radius: 200,
-      arms: 3,
-      armCurveFactor: 5,
-      armWidthFactor: 5.5,
-      centralBulgeFraction: 0.15,
-      ageProfile: 'middle-aged',
-      starCount: 15000,
-      rotation: { x: 0.2, y: 0.3, z: 0.1 } // Slight tilt for viewing angle
-    },
-    // Galaxy 1: Larger elliptical-like spiral with tight arms
-    {
-      position: { x: 450, y: 180, z: -150 },
-      radius: 240,
-      arms: 2,
-      armCurveFactor: 7,  // Tighter spiral
-      armWidthFactor: 4.0,  // Thinner arms
-      centralBulgeFraction: 0.25,  // Larger bulge
-      ageProfile: 'old',
-      starCount: 10000,
-      rotation: { x: 1.4, y: -0.5, z: 0.8 } // Nearly edge-on view
-    },
-    // Galaxy 2: Young barred spiral with loose arms
-    {
-      position: { x: 0, y: 60, z: 450 },
-      radius: 180,
-      arms: 4,
-      armCurveFactor: 3.5,  // Looser spiral
-      armWidthFactor: 6.5,  // Thicker arms
-      centralBulgeFraction: 0.10,  // Smaller bulge
-      ageProfile: 'young',
-      starCount: 15000,
-      rotation: { x: -0.6, y: 0.9, z: -0.4 } // Tilted at different angle
-    }
-  ];
-  
   // Initial Simulation Parameters
-  // Star counts are per-galaxy in galaxyConfigs; there is no global total.
+  // Star counts are per-galaxy in the catalog configs (issue #30: the
+  // catalog view is the only view; see buildCatalogGalaxyConfigs).
   initialDustCloudCount: number = 243;
   
   // Star Lifecycle
@@ -194,7 +159,6 @@ export class SimulationSettings {
   
   // Camera Settings
   cameraInitialArmPosition: number = 0.65; // Position along spiral arm (0-1)
-  cameraInitialHeight: number = 60;
   cameraFOV: number = 50;
   cameraNear: number = 0.1;
   // Must exceed the worst-case camera-to-galaxy distance: controlsMaxDistance
@@ -240,10 +204,6 @@ export class SimulationSettings {
   // threshold) line clusters read as speckle, not as legible links.
   connectionPixelThreshold: number = 10;
 
-  // Catalog view (issue #4): render Local Group catalog galaxies instead of
-  // the procedural ones. Off by default; applied on next Reset.
-  catalogView: boolean = false;
-
   private static readonly STORAGE_KEY = 'cosmicNetworkSimSettings';
 
   /**
@@ -255,7 +215,12 @@ export class SimulationSettings {
       if (stored) {
         const parsed = JSON.parse(stored);
         const settings = new SimulationSettings();
-        Object.assign(settings, parsed);
+        // Merge only keys the current schema knows (issue #30): stale
+        // localStorage entries (e.g. removed catalogView) are dropped, and
+        // serialized getters cannot collide with prototype properties.
+        for (const key of Object.keys(settings)) {
+          if (key in parsed) (settings as unknown as Record<string, unknown>)[key] = parsed[key];
+        }
         return settings;
       }
     } catch (e) {
@@ -448,7 +413,6 @@ export class SimulationSettings {
     this.dustCloudArmWidthMultiplier = Math.max(0.01, this.dustCloudArmWidthMultiplier);
     this.galaxyGlowPixelThreshold = Math.max(0, this.galaxyGlowPixelThreshold);
     this.connectionPixelThreshold = Math.max(0, this.connectionPixelThreshold);
-    this.cameraInitialHeight = Math.max(10, this.cameraInitialHeight);
     this.cameraFOV = Math.max(10, Math.min(120, this.cameraFOV));
     this.cameraNear = Math.max(0.01, this.cameraNear);
     this.cameraFar = Math.max(100, this.cameraFar);
