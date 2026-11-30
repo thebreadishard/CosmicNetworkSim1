@@ -465,16 +465,29 @@ export class DustCloud {
   radius: number;
   mesh: THREE.Mesh;
 
-  constructor(position: THREE.Vector3, radius: number) {
+  // Visual-only morphology options (issue #34). `armTangent` stretches the
+  // cloud along the local spiral-arm direction; blocking mechanics keep
+  // using the isotropic `radius` sphere, per the issue's visual-only scope.
+  constructor(position: THREE.Vector3, radius: number, options?: {
+    armTangent?: THREE.Vector3;
+    armStretch?: number;
+    verticalSquash?: number;
+    opacity?: number;
+  }) {
     this.position = position;
     this.radius = radius;
-    this.mesh = this.createMesh();
+    this.mesh = this.createMesh(options);
   }
 
-  private createMesh(): THREE.Mesh {
+  private createMesh(options?: {
+    armTangent?: THREE.Vector3;
+    armStretch?: number;
+    verticalSquash?: number;
+    opacity?: number;
+  }): THREE.Mesh {
     // Create irregular, lumpy cloud shape
     const geometry = new THREE.SphereGeometry(this.radius, 8, 8);
-    
+
     // Distort vertices for irregular appearance
     const positions = geometry.attributes.position;
     for (let i = 0; i < positions.count; i++) {
@@ -485,14 +498,30 @@ export class DustCloud {
       );
       const noise = 0.3 + Math.random() * 0.4; // Random size variation per vertex
       vertex.multiplyScalar(noise);
+
+      // Issue #34: without a tangent the cloud stays isotropic (previous
+      // behavior); with one, stretch along the arm and thin vertically.
+      if (options?.armTangent) {
+        const tangent = options.armTangent.clone().normalize();
+        // In-plane perpendicular to the arm; cross of an in-plane tangent
+        // with up cannot be degenerate (they are never parallel).
+        const perp = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
+        const vertical = new THREE.Vector3().crossVectors(tangent, perp);
+        const stretched = new THREE.Vector3()
+          .addScaledVector(tangent, vertex.x * (options.armStretch ?? 1))
+          .addScaledVector(perp, vertex.y * 0.85)
+          .addScaledVector(vertical, vertex.z * (options.verticalSquash ?? 1));
+        vertex.copy(stretched);
+      }
       positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
     }
     geometry.computeVertexNormals();
-    
+
     const material = new THREE.MeshBasicMaterial({
       color: 0x3a2810,
       transparent: true,
-      opacity: 0.6,
+      // Issue #34: 0.4 so arms stay readable through the clouds.
+      opacity: options?.opacity ?? 0.6,
       fog: true
     });
     const mesh = new THREE.Mesh(geometry, material);
