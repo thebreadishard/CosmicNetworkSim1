@@ -505,8 +505,9 @@ class CosmicNetworkSimulator {
       this.statsElements.cameraPos.textContent = `${Math.round(pos.x)}, ${Math.round(pos.y)}, ${Math.round(pos.z)}`;
     }
     if (this.statsElements.simPausedRow && this.statsElements.simPaused) {
+      // Row is always visible (issue #52 follow-up): toggling hidden made
+      // the controls below jump when the count crossed zero.
       this.statsElements.simPaused.textContent = stats.pausedGalaxies.toString();
-      this.statsElements.simPausedRow.hidden = stats.pausedGalaxies === 0;
     }
   }
 
