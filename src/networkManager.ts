@@ -813,9 +813,10 @@ export class NetworkManager {
    * Returns the catalog MW radius before initializeGalaxy has run.
    */
   get referenceRadius(): number {
-    // Fallback mirrors the boot ordering: the catalog MW radius (15 kpc at
-    // 2 world units/kpc) before initializeGalaxy has run.
-    return this.activeGalaxyConfigs[0]?.radius ?? 30;
+    // Fallback for the boot window before initializeGalaxy: derive from the
+    // same mapper (MW first) instead of duplicating the curated radius.
+    return this.activeGalaxyConfigs[0]?.radius ??
+      buildCatalogGalaxyConfigs(this.settings.maxStars)[0].radius;
   }
 
   /**

@@ -44,8 +44,7 @@ class CosmicNetworkSimulator {
     this.showWaves = true;
     this.showSupernovae = true;
     this.hasSimulationStarted = false;
-    // Boot applies saved settings (same contract as Reset), so e.g. the
-    // catalog view persists across app restarts.
+    // Boot applies saved settings (same contract as Reset).
     const bootSettings = SimulationSettings.load();
     bootSettings.sanitize();
     this.scene = this.createScene(bootSettings);

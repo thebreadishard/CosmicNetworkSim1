@@ -159,7 +159,6 @@ export class SimulationSettings {
   
   // Camera Settings
   cameraInitialArmPosition: number = 0.65; // Position along spiral arm (0-1)
-  cameraInitialHeight: number = 60;
   cameraFOV: number = 50;
   cameraNear: number = 0.1;
   // Must exceed the worst-case camera-to-galaxy distance: controlsMaxDistance
@@ -216,7 +215,12 @@ export class SimulationSettings {
       if (stored) {
         const parsed = JSON.parse(stored);
         const settings = new SimulationSettings();
-        Object.assign(settings, parsed);
+        // Merge only keys the current schema knows (issue #30): stale
+        // localStorage entries (e.g. removed catalogView) are dropped, and
+        // serialized getters cannot collide with prototype properties.
+        for (const key of Object.keys(settings)) {
+          if (key in parsed) (settings as unknown as Record<string, unknown>)[key] = parsed[key];
+        }
         return settings;
       }
     } catch (e) {
@@ -409,7 +413,6 @@ export class SimulationSettings {
     this.dustCloudArmWidthMultiplier = Math.max(0.01, this.dustCloudArmWidthMultiplier);
     this.galaxyGlowPixelThreshold = Math.max(0, this.galaxyGlowPixelThreshold);
     this.connectionPixelThreshold = Math.max(0, this.connectionPixelThreshold);
-    this.cameraInitialHeight = Math.max(10, this.cameraInitialHeight);
     this.cameraFOV = Math.max(10, Math.min(120, this.cameraFOV));
     this.cameraNear = Math.max(0.01, this.cameraNear);
     this.cameraFar = Math.max(100, this.cameraFar);
