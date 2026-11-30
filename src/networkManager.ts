@@ -794,12 +794,17 @@ export class NetworkManager {
   }
 
   getStats() {
-    const activeStars = this.stars.filter(s => s.isActive).length;
+    // Activity totals (civs/waves/connections) cover only live (non-dormant)
+    // galaxies, so the HUD reflects what is actually visible/simulating;
+    // starCount stays the full catalog size and the LOD row separately counts
+    // dormant galaxies (issue #48).
+    const isLive = (galaxyIndex: number) => !this.simLod.isDormant(galaxyIndex);
+    const activeStars = this.stars.filter(s => s.isActive && isLive(s.galaxyIndex)).length;
     return {
       starCount: this.stars.length,
       activeStars,
-      waveCount: this.waves.length,
-      connectionCount: this.connections.length,
+      waveCount: this.waves.filter(w => isLive(w.star.galaxyIndex)).length,
+      connectionCount: this.connections.filter(c => isLive(c.star1.galaxyIndex)).length,
       pausedGalaxies: this.simLod.pausedCount(),
     };
   }
