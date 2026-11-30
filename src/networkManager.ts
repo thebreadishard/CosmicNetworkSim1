@@ -14,8 +14,8 @@ import { ArmGlow } from './armGlow';
  * Responsible for creation, updates, and statistics.
  */
 
-// Cap on accumulated sim time per rendered frame (issue #41): at most two
-// fixed quanta per frame, so a slow frame costs ≤2x and the sim degrades to
+// Cap on accumulated sim time per rendered frame (issue #41): at most four
+// fixed quanta per frame, so a slow frame costs ≤4x and the sim degrades to
 // slow motion instead of hitching (e.g. background tab).
 const MAX_STEP_ACCUMULATOR_SECONDS = 4 * NOMINAL_STEP_SECONDS;
 

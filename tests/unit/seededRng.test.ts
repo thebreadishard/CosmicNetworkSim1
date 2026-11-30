@@ -14,6 +14,9 @@ describe('seeded RNG reproducibility (issue #41)', () => {
   const run = (seed: number) => {
     setSeed(seed);
     const nm = new NetworkManager(new THREE.Scene(), new SimulationSettings());
+    // No star birth during the test: birth draws index into lastGalaxies,
+    // which is empty here (would throw on a lucky roll).
+    nm.settings.starBirthReplacementRatio = 0;
     for (let i = 0; i < 200; i++) {
       nm.stars.push(new Star(
         new THREE.Vector3(i * 0.5, 0, 0),
