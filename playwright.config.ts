@@ -2,7 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  timeout: 60_000,
+  // Issue #51: the single e2e test takes ~70-80s (its fixed 30s wait plus
+  // peak-activity rendering) — measured at 1.0-1.2m on this machine — so the
+  // previous 60s timeout left almost no margin and caused consistent
+  // last-click timeouts on a loaded machine.
+  timeout: 120_000,
   expect: {
     timeout: 5000
   },
