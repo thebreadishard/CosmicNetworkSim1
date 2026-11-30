@@ -13,6 +13,11 @@ import { ArmGlow } from './armGlow';
  * Manages the galaxy: stars, waves, and connections.
  * Responsible for creation, updates, and statistics.
  */
+
+// Cap on accumulated sim time per rendered frame (issue #41): beyond this the
+// sim runs in slow motion rather than hitching after a background tab.
+const MAX_STEP_ACCUMULATOR_SECONDS = 0.25;
+
 export class NetworkManager {
   scene: Scene;
   settings: SimulationSettings;
@@ -475,7 +480,26 @@ export class NetworkManager {
   // kept running while paused, so handshakes could complete across a pause.
   private simTime: number = 0;
 
+  // Fixed-quantum stepping (issue #41): randomness draws must depend on
+  // simulated time, not on frame count — otherwise identical seeds still
+  // diverge through frame-rate jitter. The accumulator is capped so a
+  // background tab degrades to slow motion instead of a hitch.
+  private stepAccumulator = 0;
+
   update(deltaTime: number, camera?: PerspectiveCamera) {
+    this.stepAccumulator = Math.min(
+      this.stepAccumulator + deltaTime,
+      MAX_STEP_ACCUMULATOR_SECONDS
+    );
+    while (this.stepAccumulator >= NOMINAL_STEP_SECONDS) {
+      this.step(NOMINAL_STEP_SECONDS, camera);
+      this.stepAccumulator -= NOMINAL_STEP_SECONDS;
+    }
+    // Catch-up budget is per rendered frame, not per sim step.
+    this.processCatchUp();
+  }
+
+  private step(deltaTime: number, camera?: PerspectiveCamera) {
     // deltaTime already includes the speed slider (main.ts scales it), so
     // simTime is true simulated time (issue #37).
     this.simTime += deltaTime;
@@ -492,7 +516,6 @@ export class NetworkManager {
       for (const { index, debt } of returned) {
         this.queueCatchUp(index, debt);
       }
-      this.processCatchUp();
     }
 
     // Update stars and emit waves when stars trigger emissions
