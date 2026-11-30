@@ -649,6 +649,9 @@ class CosmicNetworkSimulator {
    * straight down at the reference galaxy's arm (config 0, the MW) from
    * 2x its radius — the sparser real-scale disk shows no structure from
    * within.
+   * The galactic center sits slightly off screen-center because the target
+   * is an arm point, not the center — intentional (issue #53), same framing
+   * the procedural view used on purpose.
    */
   private applyViewCameraPreset(): void {
     const height = this.networkManager.referenceRadius * 2;
