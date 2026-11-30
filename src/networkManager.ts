@@ -111,7 +111,7 @@ export class NetworkManager {
     // Connection scale follows the active set's reference galaxy (first
     // config; the catalog mapper puts the Milky Way first). The optional
     // connectionRangeFactor decouples the range from the VISUAL arm width
-    // (issue #36): the MW's curated armWidthFactor 3.5 would give 9.7% of
+    // (issue #36): the MW's curated armWidthFactor 3.5 would give 9.8% of
     // the galaxy radius as range vs the procedural 15.4%, halving the
     // candidate-neighbor density and with it connection parity.
     const reference = this.activeGalaxyConfigs[0];

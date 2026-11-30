@@ -44,4 +44,14 @@ describe('buildCatalogGalaxyConfigs', () => {
   it('keeps disk thickness at 5% of radius like the procedural view', () => {
     expect(milkyWay.diskThickness).toBeCloseTo(milkyWay.radius * 0.05, 12);
   });
+
+  it('carries the connection-range factor on the reference galaxy only (issue #36)', () => {
+    // The curated MW must pass the factor through so the reference config's
+    // connection range matches the procedural view (5.5/3.5) despite the
+    // narrower drawn arms (3.5).
+    expect(milkyWay.connectionRangeFactor).toBeCloseTo(5.5 / 3.5, 12);
+    for (const config of configs.slice(1)) {
+      expect(config.connectionRangeFactor).toBeUndefined();
+    }
+  });
 });

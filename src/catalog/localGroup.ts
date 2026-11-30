@@ -117,7 +117,8 @@ const CURATED_MORPHOLOGY: Record<string, {
 }> = {
   MilkyWay: { arms: 4, armWidthFactor: 3.5, radiusKpc: 15, centralBulgeFraction: 0.2,
               // 5.5/3.5: equalize the connection range with the procedural
-              // reference without widening the drawn arms (issue #36).
+              // reference (procedural armWidthFactor default 5.5 in
+              // settings.ts) without widening the drawn arms (issue #36).
               connectionRangeFactor: 5.5 / 3.5 },
 };
 
