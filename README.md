@@ -1,12 +1,12 @@
 # 🌌 Cosmic Network Simulator
 
-A real-time 3D visualization of galactic civilizations emerging and connecting through radio wave communication across three spiral galaxies containing tens of thousands of stars.
+A real-time 3D visualization of galactic civilizations emerging and connecting through radio wave communication across the ~130 galaxies of the Local Group (real catalog data), containing tens of thousands of stars.
 
 ![Cosmic Network Simulator](./docs/screenshot.png)
 
 ## ✨ Features
 
-- **Three Distinct Galaxies**: Middle-aged 3-arm spiral, old 2-arm tight spiral, and young 4-arm loose spiral, each with unique characteristics and positioned in 3D space
+- **Local Group Catalog**: ~130 real galaxies (positions, morphology, sizes) from the Celestial Data catalog, rendered with per-morphology star distributions
 - **Dynamic Civilization Emergence**: Stars randomly develop intelligent life based on configurable probability (0.05% per frame)
 - **Radio Wave Propagation**: Visual expanding radio waves emitted from active civilizations (max 30 units radius)
 - **Automatic Network Formation**: Connections form via two-way handshake when both stars have been active long enough for light-speed round-trip communication
@@ -48,7 +48,8 @@ npm run preview
 
 ## 🎮 Controls
 
-- **Mouse Drag**: Rotate camera view
+- **LMB Drag**: Rotate camera view
+- **RMB Drag / WASD**: Pan camera (move focus to another galaxy)
 - **Mouse Wheel**: Zoom in/out
 - **▶️ Play/Pause**: Start/stop simulation
 - **🔄 Reset**: Restart with saved settings
@@ -75,13 +76,20 @@ Settings persist in browser localStorage.
 
 ```
 src/
-├── main.ts              # Application entry point, scene setup
+├── main.ts              # Application entry point, scene setup, render loop
 ├── networkManager.ts    # Galaxy generation, simulation state
 ├── entities.ts          # Star, RadioWave, Connection, DustCloud classes
 ├── settings.ts          # Configuration management
 ├── armGlow.ts           # Spiral arm glow effects
 ├── spatialGrid.ts       # Spatial partitioning for performance
-└── styles.css          # UI styling
+├── simLod.ts            # Sim-level LOD: far galaxies dormant, repay time debt on return
+├── connectionLod.ts     # Hides connection lines below an on-screen pixel threshold
+├── galaxyGlow.ts        # Glow sprites for galaxies too small on screen
+├── catalog/
+│   └── localGroup.ts    # Maps the Local Group GeoJSON catalog onto the GalaxyConfig pipeline
+├── data/
+│   └── local-group-galaxies.json  # Celestial Data catalog (see Data Sources)
+└── styles.css           # UI styling
 ```
 
 ### Key Technologies
