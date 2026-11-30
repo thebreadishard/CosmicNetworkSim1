@@ -173,6 +173,16 @@ export class SimulationSettings {
   dustCloudRadialEnd: number = 0.75; // End at 75% coverage
   dustCloudAngleJitter: number = 0.15;
   dustCloudThicknessFactor: number = 0.5;
+  // Visual morphology (issue #34): clouds stretched along the local arm
+  // direction, thinner vertically, more translucent, and a small fraction
+  // placed between the arms. Rendering-only; blocking mechanics keep the
+  // isotropic radius.
+  dustCloudOpacity: number = 0.4;
+  dustCloudArmStretchMin: number = 1.6;
+  dustCloudArmStretchMax: number = 2.2;
+  dustCloudPerpSqueeze: number = 0.85;
+  dustCloudVerticalSquash: number = 0.5;
+  dustCloudInterarmFraction: number = 0.2;
   
   // Spiral Arm Generation
   spiralArmWidthMultiplier: number = 0.07;
@@ -469,6 +479,14 @@ export class SimulationSettings {
     this.starAgingFadeFactor = Math.max(0.1, this.starAgingFadeFactor);
     this.starMinAgingOpacity = Math.max(0, Math.min(1, this.starMinAgingOpacity));
     this.dustCloudThicknessFactor = Math.max(0.1, this.dustCloudThicknessFactor);
+    // Issue #34 morphology clamps: opacity in [0.1, 1], stretch >= 1,
+    // squash in (0, 1], interarm fraction in [0, 1).
+    this.dustCloudOpacity = Math.min(1, Math.max(0.1, this.dustCloudOpacity));
+    this.dustCloudArmStretchMin = Math.max(1, this.dustCloudArmStretchMin);
+    this.dustCloudArmStretchMax = Math.max(this.dustCloudArmStretchMin, this.dustCloudArmStretchMax);
+    this.dustCloudPerpSqueeze = Math.min(1, Math.max(0.1, this.dustCloudPerpSqueeze));
+    this.dustCloudVerticalSquash = Math.min(1, Math.max(0.1, this.dustCloudVerticalSquash));
+    this.dustCloudInterarmFraction = Math.min(0.99, Math.max(0, this.dustCloudInterarmFraction));
     this.spiralAngleJitter = Math.max(0, this.spiralAngleJitter);
     this.dustCloudAngleJitter = Math.max(0, this.dustCloudAngleJitter);
 

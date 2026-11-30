@@ -214,10 +214,19 @@ export class NetworkManager {
 
         for (let a = 0; a < g.arms; a++) {
           for (let s = 0; s < Math.ceil(perG / g.arms); s++) {
-            // t goes 0..1 along the arm; bias slightly towards outer regions
-            const t = Math.max(this.settings.dustCloudRadialStart / 5, Math.pow((s + Math.random()) / (perG / g.arms), this.settings.spiralRadialDistributionPower));
+            // Issue #34: a small fraction of clouds forms between the arms,
+            // matching the real arm/interarm population ratio.
+            const interarm = Math.random() < this.settings.dustCloudInterarmFraction;
+
+            // t goes 0..1 along the arm; bias slightly towards outer regions.
+            // Interarm clouds take a uniform angle and radial position.
+            const t = interarm
+              ? 0.3 + Math.random() * 0.6
+              : Math.max(this.settings.dustCloudRadialStart / 5, Math.pow((s + Math.random()) / (perG / g.arms), this.settings.spiralRadialDistributionPower));
             const r = (this.settings.dustCloudRadialStart + this.settings.dustCloudRadialEnd * t) * g.radius;
-            const baseAngle = (a / g.arms) * Math.PI * 2;
+            const baseAngle = interarm
+              ? Math.random() * Math.PI * 2
+              : (a / g.arms) * Math.PI * 2;
             const angle = baseAngle + twist * (r / g.radius) + (Math.random() - 0.5) * this.settings.dustCloudAngleJitter;
 
             const perp = (Math.random() - 0.5) * armWidth;
@@ -226,10 +235,23 @@ export class NetworkManager {
               (Math.random() - 0.5) * diskThickness * this.settings.dustCloudThicknessFactor,
               Math.sin(angle) * r + Math.cos(angle) * perp
             );
-            
+
+            // Arm tangent in the galaxy-local frame: derivative of the
+            // spiral (angle = base + twist*r/R) with respect to r, giving
+            // the direction the cloud stretches along (issue #34).
+            const k = (twist * r) / g.radius;
+            const armTangent = new Vector3(
+              Math.cos(angle) - k * Math.sin(angle),
+              0,
+              Math.sin(angle) + k * Math.cos(angle)
+            ).normalize();
+            const stretch = this.settings.dustCloudArmStretchMin +
+              Math.random() * (this.settings.dustCloudArmStretchMax - this.settings.dustCloudArmStretchMin);
+
             // Apply galaxy rotation if config provided
             this.rotateLocal(localPos, g.config?.rotation);
-            
+            const worldTangent = this.rotateLocal(armTangent, g.config?.rotation);
+
             const cloudPos = new Vector3(
               g.center.x + localPos.x,
               g.center.y + localPos.y,
@@ -237,7 +259,14 @@ export class NetworkManager {
             );
 
             const rad = (this.settings.dustCloudMinRadius + Math.random() * this.settings.dustCloudRadiusRange) * radiusScale;
-            const cloud = new DustCloud(cloudPos, rad);
+            const cloud = new DustCloud(cloudPos, rad, {
+              // Interarm clouds are lumpy but not arm-stretched.
+              armTangent: interarm ? undefined : worldTangent,
+              armStretch: stretch,
+              perpSqueeze: this.settings.dustCloudPerpSqueeze,
+              verticalSquash: this.settings.dustCloudVerticalSquash,
+              opacity: this.settings.dustCloudOpacity,
+            });
             this.dustClouds.push(cloud);
             this.dustGrid.insert(cloud.position, cloud);
             this.scene.add(cloud.mesh);

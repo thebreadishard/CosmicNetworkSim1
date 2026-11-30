@@ -460,21 +460,33 @@ export class Connection {
 /**
  * Interstellar dust cloud that blocks communication
  */
+// Visual-only morphology options (issue #34): stretch along the local
+// spiral-arm direction, squeeze perpendicular to it, thin vertically, and
+// a lower opacity. Blocking mechanics keep using the isotropic `radius`
+// sphere, per the issue's visual-only scope.
+export interface DustCloudMorphologyOptions {
+  armTangent?: THREE.Vector3;
+  armStretch?: number;
+  perpSqueeze?: number;
+  verticalSquash?: number;
+  opacity?: number;
+}
+
 export class DustCloud {
   position: THREE.Vector3;
   radius: number;
   mesh: THREE.Mesh;
 
-  constructor(position: THREE.Vector3, radius: number) {
+  constructor(position: THREE.Vector3, radius: number, options?: DustCloudMorphologyOptions) {
     this.position = position;
     this.radius = radius;
-    this.mesh = this.createMesh();
+    this.mesh = this.createMesh(options);
   }
 
-  private createMesh(): THREE.Mesh {
+  private createMesh(options?: DustCloudMorphologyOptions): THREE.Mesh {
     // Create irregular, lumpy cloud shape
     const geometry = new THREE.SphereGeometry(this.radius, 8, 8);
-    
+
     // Distort vertices for irregular appearance
     const positions = geometry.attributes.position;
     for (let i = 0; i < positions.count; i++) {
@@ -485,14 +497,34 @@ export class DustCloud {
       );
       const noise = 0.3 + Math.random() * 0.4; // Random size variation per vertex
       vertex.multiplyScalar(noise);
+
+      // Issue #34: without a tangent the cloud stays isotropic (previous
+      // behavior); with one, stretch along the arm, squeeze perpendicular
+      // and thin vertically.
+      if (options?.armTangent) {
+        const tangent = options.armTangent.clone().normalize();
+        // In-plane perpendicular to the arm. A galaxy rotation can make the
+        // world tangent parallel to up; fall back to a fixed axis so the
+        // basis stays non-degenerate.
+        const perp = new THREE.Vector3(0, 1, 0).cross(tangent);
+        if (perp.lengthSq() < 1e-6) perp.set(1, 0, 0);
+        perp.normalize();
+        const vertical = new THREE.Vector3().crossVectors(tangent, perp);
+        const stretched = new THREE.Vector3()
+          .addScaledVector(tangent, vertex.x * (options.armStretch ?? 1))
+          .addScaledVector(perp, vertex.y * (options.perpSqueeze ?? 1))
+          .addScaledVector(vertical, vertex.z * (options.verticalSquash ?? 1));
+        vertex.copy(stretched);
+      }
       positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
     }
     geometry.computeVertexNormals();
-    
+
     const material = new THREE.MeshBasicMaterial({
       color: 0x3a2810,
       transparent: true,
-      opacity: 0.6,
+      // Issue #34: 0.4 so arms stay readable through the clouds.
+      opacity: options?.opacity ?? 0.6,
       fog: true
     });
     const mesh = new THREE.Mesh(geometry, material);
