@@ -261,8 +261,9 @@ export class NetworkManager {
             const rad = (this.settings.dustCloudMinRadius + Math.random() * this.settings.dustCloudRadiusRange) * radiusScale;
             const cloud = new DustCloud(cloudPos, rad, {
               // Interarm clouds are lumpy but not arm-stretched.
-              armTangent: interarm ? undefined : worldTangent.clone(),
+              armTangent: interarm ? undefined : worldTangent,
               armStretch: stretch,
+              perpSqueeze: this.settings.dustCloudPerpSqueeze,
               verticalSquash: this.settings.dustCloudVerticalSquash,
               opacity: this.settings.dustCloudOpacity,
             });

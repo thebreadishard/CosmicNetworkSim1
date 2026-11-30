@@ -180,6 +180,7 @@ export class SimulationSettings {
   dustCloudOpacity: number = 0.4;
   dustCloudArmStretchMin: number = 1.6;
   dustCloudArmStretchMax: number = 2.2;
+  dustCloudPerpSqueeze: number = 0.85;
   dustCloudVerticalSquash: number = 0.5;
   dustCloudInterarmFraction: number = 0.2;
   
@@ -483,6 +484,7 @@ export class SimulationSettings {
     this.dustCloudOpacity = Math.min(1, Math.max(0.1, this.dustCloudOpacity));
     this.dustCloudArmStretchMin = Math.max(1, this.dustCloudArmStretchMin);
     this.dustCloudArmStretchMax = Math.max(this.dustCloudArmStretchMin, this.dustCloudArmStretchMax);
+    this.dustCloudPerpSqueeze = Math.min(1, Math.max(0.1, this.dustCloudPerpSqueeze));
     this.dustCloudVerticalSquash = Math.min(1, Math.max(0.1, this.dustCloudVerticalSquash));
     this.dustCloudInterarmFraction = Math.min(0.99, Math.max(0, this.dustCloudInterarmFraction));
     this.spiralAngleJitter = Math.max(0, this.spiralAngleJitter);

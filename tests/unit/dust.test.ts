@@ -1,24 +1,38 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as THREE from 'three';
 import { DustCloud } from '../../src/entities';
 
 // Issue #34: rendering-only cloud morphology. Blocking mechanics keep the
-// isotropic radius; these tests pin the visual changes.
+// isotropic radius; these tests pin the visual changes. The mesh noise is
+// Math.random-based, so tests stub it to a constant for determinism.
 
 describe('DustCloud morphology (issue #34)', () => {
-  it('stretches along the arm tangent and thins vertically', () => {
+  let randomSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    // Constant 0.5 -> uniform noise multiplier 0.5 on every vertex.
+    randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  });
+
+  afterEach(() => {
+    randomSpy.mockRestore();
+  });
+
+  it('stretches along the arm tangent and squeezes perpendicular/vertical', () => {
     const cloud = new DustCloud(new THREE.Vector3(), 10, {
       armTangent: new THREE.Vector3(0, 0, 1),
       armStretch: 2,
+      perpSqueeze: 0.85,
       verticalSquash: 0.5,
     });
     cloud.mesh.geometry.computeBoundingBox();
     const box = cloud.mesh.geometry.boundingBox!;
     const extent = (axis: 'x' | 'y' | 'z') => box.max[axis] - box.min[axis];
-    // Along-arm extent clearly dominates the in-plane perpendicular extent.
-    expect(extent('z')).toBeGreaterThan(extent('x') * 1.5);
-    // Vertical layer thinner than in-plane extents.
-    expect(extent('y')).toBeLessThan(extent('x'));
+    // Deterministic (noise 0.5 on a radius-10 sphere: raw extents 10):
+    // along-arm 10 * 2 = 20, perpendicular 10 * 0.85 = 8.5, vertical 5.
+    expect(extent('z')).toBeCloseTo(20, 6);
+    expect(extent('x')).toBeCloseTo(8.5, 6);
+    expect(extent('y')).toBeCloseTo(5, 6);
   });
 
   it('stays isotropic without an arm tangent', () => {
@@ -26,10 +40,10 @@ describe('DustCloud morphology (issue #34)', () => {
     cloud.mesh.geometry.computeBoundingBox();
     const box = cloud.mesh.geometry.boundingBox!;
     const extent = (axis: 'x' | 'y' | 'z') => box.max[axis] - box.min[axis];
-    // Per-vertex noise makes extents differ slightly; within 30% of each other.
-    const min = Math.min(extent('x'), extent('y'), extent('z'));
-    const max = Math.max(extent('x'), extent('y'), extent('z'));
-    expect(max / min).toBeLessThan(1.3);
+    // With the stubbed noise all extents are exactly 10.
+    expect(extent('x')).toBeCloseTo(10, 6);
+    expect(extent('y')).toBeCloseTo(10, 6);
+    expect(extent('z')).toBeCloseTo(10, 6);
   });
 
   it('uses the lowered arm opacity, default 0.6 without options', () => {
@@ -44,11 +58,11 @@ describe('DustCloud morphology (issue #34)', () => {
       armTangent: new THREE.Vector3(0, 0, 1),
       armStretch: 2,
     });
-    // Chords parallel to the arm at fixed distances from the center:
-    // blocking remains the radius-10 sphere, per the visual-only scope.
-    // A chord at distance 12 lies inside the stretched visual lobe but
-    // must still not intersect mechanically.
-    expect(cloud.intersectsLine(new THREE.Vector3(12, 0, -20), new THREE.Vector3(12, 0, 20))).toBe(false);
-    expect(cloud.intersectsLine(new THREE.Vector3(8, 0, -20), new THREE.Vector3(8, 0, 20))).toBe(true);
+    // Chord along the perpendicular axis at along-arm offset z = 12: the
+    // visual lobe reaches z ~14 (10 * 2 * 0.7), so a stretched-geometry
+    // blocking test would intersect here — the radius-10 sphere must not.
+    expect(cloud.intersectsLine(new THREE.Vector3(-20, 0, 12), new THREE.Vector3(20, 0, 12))).toBe(false);
+    // Inside the sphere: must intersect.
+    expect(cloud.intersectsLine(new THREE.Vector3(-20, 0, 8), new THREE.Vector3(20, 0, 8))).toBe(true);
   });
 });
