@@ -12,9 +12,13 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: 'playwright-report' }]],
   use: {
     baseURL: 'http://localhost:3000',
-    trace: 'on-first-retry',
-    screenshot: 'on',
-    video: 'on', // instead of 'retain-on-failure'
+    // Issue #51: always-on video + screenshot over a 60fps WebGL canvas
+    // starves the main thread and makes actionability waits time out
+    // (60s on clicks / "waiting for element to be stable"). Record only on
+    // failure; trace gives better diagnostics at a fraction of the cost.
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'off',
   },
   projects: [
     {
