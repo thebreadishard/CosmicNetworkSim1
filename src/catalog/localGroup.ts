@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import catalogJson from '../data/local-group-galaxies.json';
+// Data source: src/data/local-group-galaxies.json is lg.min.geojson from Celestial Data
+// (https://github.com/dieghernan/celestial_data), BSD 3-Clause, (c) 2023 Olaf Frohn &
+// Diego Hernangómez. Cite as: Frohn O, Hernangómez D (2023). "Celestial Data."
+// https://doi.org/10.5281/zenodo.7561601
 import type { GalaxyConfig, GalaxyShape } from '../settings';
 
 /**
