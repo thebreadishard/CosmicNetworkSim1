@@ -36,8 +36,6 @@ class CosmicNetworkSimulator {
   private validationSetup: boolean = false; // Track if validation listeners are attached
   private galaxyGlow: GalaxyGlowLayer | null = null;
   private backgroundStars: THREE.Points | null = null;
-  // View the camera was preset for, so Reset only reframes on a view switch
-  private lastCatalogView: boolean = false;
 
   constructor() {
     this.clock = new THREE.Clock();
@@ -67,9 +65,8 @@ class CosmicNetworkSimulator {
     this.networkManager.initializeGalaxy();
     this.networkManager.generateDustClouds(this.networkManager.settings.initialDustCloudCount);
     this.rebuildGalaxyGlow();
-    // Position the camera for the active view (catalog group or procedural arm)
-    this.lastCatalogView = bootSettings.catalogView;
-    this.applyViewCameraPreset(bootSettings.catalogView);
+    // Position the camera for the boot view (catalog only, issue #30)
+    this.applyViewCameraPreset();
 
     this.setupControls();
     this.cacheStatsElements();
@@ -620,12 +617,9 @@ class CosmicNetworkSimulator {
     this.networkManager.generateDustClouds(saved.initialDustCloudCount);
     this.rebuildGalaxyGlow();
 
-    // On a view switch (procedural <-> catalog), move the camera to a preset
-    // that frames the new content; within the same view, keep the camera.
-    if (saved.catalogView !== this.lastCatalogView) {
-      this.applyViewCameraPreset(saved.catalogView);
-      this.lastCatalogView = saved.catalogView;
-    }
+    // Reset always reframes on the MW boot preset (issue #30: one view, a
+    // predictable starting image every time).
+    this.applyViewCameraPreset();
 
     // Reset clock and flags
     this.clock = new THREE.Clock();
@@ -652,16 +646,13 @@ class CosmicNetworkSimulator {
   }
 
   /**
-   * Camera preset giving a filled boot image in both views (issue #31):
-   * looking straight down at the reference galaxy's arm (config 0, the MW in
-   * catalog view). Procedural uses cameraInitialHeight (0.3x radius, inside
-   * the dense disk); catalog needs a higher vantage — 2x the MW radius —
-   * because the sparser real-scale disk shows no structure from within.
+   * Camera preset giving a filled boot image (issues #31, #30): looking
+   * straight down at the reference galaxy's arm (config 0, the MW) from
+   * 2x its radius — the sparser real-scale disk shows no structure from
+   * within.
    */
-  private applyViewCameraPreset(catalogView: boolean): void {
-    const height = catalogView
-      ? this.networkManager.referenceRadius * 2
-      : this.networkManager.settings.cameraInitialHeight;
+  private applyViewCameraPreset(): void {
+    const height = this.networkManager.referenceRadius * 2;
     const armPos = this.networkManager.getArmPosition?.(0, 0, this.networkManager.settings.cameraInitialArmPosition);
     if (armPos) {
       this.camera.position.set(armPos.x, height, armPos.z);
