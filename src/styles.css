@@ -149,6 +149,65 @@ body {
   background: #67daff;
 }
 
+/* Controls hint (issue #22): one row at the bottom of the HUD */
+#controls-hint {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 11px;
+  color: #aaa;
+}
+
+.hint-mouse {
+  width: 12px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.hint-mouse::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.hint-mouse::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2px;
+  height: 4px;
+  border-radius: 1px;
+  background: #4fc3f7;
+}
+
+.hint-label {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+#controls-hint kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 10px;
+  color: #4fc3f7;
+}
+
 /* Settings Modal */
 .modal {
   display: none;
