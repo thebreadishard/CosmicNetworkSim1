@@ -6,12 +6,19 @@ import { updateConnectionVisibility } from './connectionLod';
 import { SimulationSettings, GalaxyConfig } from './settings';
 import { buildCatalogGalaxyConfigs, PROCEDURAL_REFERENCE_RADIUS } from './catalog/localGroup';
 import { SpatialGrid } from './spatialGrid';
+import { setSeed, random } from './rng';
 import { ArmGlow } from './armGlow';
 
 /**
  * Manages the galaxy: stars, waves, and connections.
  * Responsible for creation, updates, and statistics.
  */
+
+// Cap on accumulated sim time per rendered frame (issue #41): at most four
+// fixed quanta per frame, so a slow frame costs ≤4x and the sim degrades to
+// slow motion instead of hitching (e.g. background tab).
+const MAX_STEP_ACCUMULATOR_SECONDS = 4 * NOMINAL_STEP_SECONDS;
+
 export class NetworkManager {
   scene: Scene;
   settings: SimulationSettings;
@@ -97,6 +104,8 @@ export class NetworkManager {
     this.lastGalaxies = [];
     // Fresh galaxies start active with no time debt; drop pending catch-ups
     this.simLod.reset(this.activeGalaxyConfigs.length);
+    // Seed the sim RNG per run (issue #41): simSeed 0 keeps true randomness.
+    setSeed(this.settings.simSeed);
     this.catchUpQueue.length = 0;
     // Fresh sim clock: old activation timestamps are gone with the stars
     this.simTime = 0;
@@ -210,23 +219,23 @@ export class NetworkManager {
           for (let s = 0; s < Math.ceil(perG / g.arms); s++) {
             // Issue #34: a small fraction of clouds forms between the arms,
             // matching the real arm/interarm population ratio.
-            const interarm = Math.random() < this.settings.dustCloudInterarmFraction;
+            const interarm = random() < this.settings.dustCloudInterarmFraction;
 
             // t goes 0..1 along the arm; bias slightly towards outer regions.
             // Interarm clouds take a uniform angle and radial position.
             const t = interarm
-              ? 0.3 + Math.random() * 0.6
-              : Math.max(this.settings.dustCloudRadialStart / 5, Math.pow((s + Math.random()) / (perG / g.arms), this.settings.spiralRadialDistributionPower));
+              ? 0.3 + random() * 0.6
+              : Math.max(this.settings.dustCloudRadialStart / 5, Math.pow((s + random()) / (perG / g.arms), this.settings.spiralRadialDistributionPower));
             const r = (this.settings.dustCloudRadialStart + this.settings.dustCloudRadialEnd * t) * g.radius;
             const baseAngle = interarm
-              ? Math.random() * Math.PI * 2
+              ? random() * Math.PI * 2
               : (a / g.arms) * Math.PI * 2;
-            const angle = baseAngle + twist * (r / g.radius) + (Math.random() - 0.5) * this.settings.dustCloudAngleJitter;
+            const angle = baseAngle + twist * (r / g.radius) + (random() - 0.5) * this.settings.dustCloudAngleJitter;
 
-            const perp = (Math.random() - 0.5) * armWidth;
+            const perp = (random() - 0.5) * armWidth;
             const localPos = new Vector3(
               Math.cos(angle) * r - Math.sin(angle) * perp,
-              (Math.random() - 0.5) * diskThickness * this.settings.dustCloudThicknessFactor,
+              (random() - 0.5) * diskThickness * this.settings.dustCloudThicknessFactor,
               Math.sin(angle) * r + Math.cos(angle) * perp
             );
 
@@ -240,7 +249,7 @@ export class NetworkManager {
               Math.sin(angle) + k * Math.cos(angle)
             ).normalize();
             const stretch = this.settings.dustCloudArmStretchMin +
-              Math.random() * (this.settings.dustCloudArmStretchMax - this.settings.dustCloudArmStretchMin);
+              random() * (this.settings.dustCloudArmStretchMax - this.settings.dustCloudArmStretchMin);
 
             // Apply galaxy rotation if config provided
             this.rotateLocal(localPos, g.config?.rotation);
@@ -252,7 +261,7 @@ export class NetworkManager {
               g.center.z + localPos.z
             );
 
-            const rad = (this.settings.dustCloudMinRadius + Math.random() * this.settings.dustCloudRadiusRange) * radiusScale;
+            const rad = (this.settings.dustCloudMinRadius + random() * this.settings.dustCloudRadiusRange) * radiusScale;
             const cloud = new DustCloud(cloudPos, rad, {
               // Interarm clouds are lumpy but not arm-stretched.
               armTangent: interarm ? undefined : worldTangent,
@@ -278,14 +287,14 @@ export class NetworkManager {
 
       for (const center of galaxyCenters) {
         for (let i = 0; i < perGalaxy; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const dist = (Math.random() * 0.6 + 0.4) * (this.settings.diskRadius * 0.2);
+          const angle = random() * Math.PI * 2;
+          const dist = (random() * 0.6 + 0.4) * (this.settings.diskRadius * 0.2);
           const pos = new Vector3(
             center.x + Math.cos(angle) * dist,
-            center.y + (Math.random() - 0.5) * this.settings.diskThickness * this.settings.dustCloudThicknessFactor * this.settings.dustCloudFallbackThicknessMultiplier,
+            center.y + (random() - 0.5) * this.settings.diskThickness * this.settings.dustCloudThicknessFactor * this.settings.dustCloudFallbackThicknessMultiplier,
             center.z + Math.sin(angle) * dist
           );
-          const r = this.settings.dustCloudMinRadius * this.settings.dustCloudFallbackRadiusMultiplier + Math.random() * this.settings.dustCloudRadiusRange * this.settings.dustCloudFallbackRangeMultiplier;
+          const r = this.settings.dustCloudMinRadius * this.settings.dustCloudFallbackRadiusMultiplier + random() * this.settings.dustCloudRadiusRange * this.settings.dustCloudFallbackRangeMultiplier;
           const cloud = new DustCloud(pos, r);
           this.dustClouds.push(cloud);
           this.dustGrid.insert(cloud.position, cloud);
@@ -330,9 +339,9 @@ export class NetworkManager {
     // Generate central bulge stars (dense spherical distribution)
     for (let i = 0; i < bulgeCount; i++) {
       // Spherical distribution within centralBulgeRadius
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const r = Math.pow(Math.random(), 0.5) * bulgeRadius;
+      const theta = random() * Math.PI * 2;
+      const phi = Math.acos(2 * random() - 1);
+      const r = Math.pow(random(), 0.5) * bulgeRadius;
 
       const localPos = this.rotateLocal(new Vector3(
         r * Math.sin(phi) * Math.cos(theta),
@@ -343,27 +352,27 @@ export class NetworkManager {
       const position = new Vector3(center.x + localPos.x, center.y + localPos.y, center.z + localPos.z);
 
       // Bulge stars follow galaxy age profile, mostly old
-      const profile = ageProfile === 'young' ? (Math.random() < this.settings.youngStarBulgeProbability ? 'young' : 'middle-aged') :
-                     (Math.random() < this.settings.spiralOldStarProbability ? 'old' : 'middle-aged');
+      const profile = ageProfile === 'young' ? (random() < this.settings.youngStarBulgeProbability ? 'young' : 'middle-aged') :
+                     (random() < this.settings.spiralOldStarProbability ? 'old' : 'middle-aged');
       this.addStar(position, center, profile, config, galaxyIndex);
     }
 
     // Generate spiral arm stars
     for (let i = 0; i < armCount; i++) {
       // radial distribution biased towards center, starting outside bulge
-      const t = Math.pow(Math.random(), this.settings.spiralRadialDistributionPower);
+      const t = Math.pow(random(), this.settings.spiralRadialDistributionPower);
       const r = bulgeRadius + t * Math.max(0, radius - bulgeRadius);
-      const armIndex = Math.floor(Math.random() * arms);
+      const armIndex = Math.floor(random() * arms);
       const baseAngle = (armIndex / arms) * Math.PI * 2;
 
       // angle follows a logarithmic-ish spiral
-      const angle = baseAngle + twist * (r / radius) + (Math.random() - 0.5) * this.settings.spiralAngleJitter;
+      const angle = baseAngle + twist * (r / radius) + (random() - 0.5) * this.settings.spiralAngleJitter;
 
       // position with small perpendicular noise to create arm thickness
-      const perpNoise = (Math.random() - 0.5) * armWidth;
+      const perpNoise = (random() - 0.5) * armWidth;
       const localPos = this.rotateLocal(new Vector3(
         Math.cos(angle) * r - Math.sin(angle) * perpNoise,
-        (Math.random() - 0.5) * diskThickness,
+        (random() - 0.5) * diskThickness,
         Math.sin(angle) * r + Math.cos(angle) * perpNoise
       ), config?.rotation);
 
@@ -374,14 +383,14 @@ export class NetworkManager {
       if (ageProfile === 'young') {
         // Young galaxies have more young stars in arms
         profile = r < radius * this.settings.spiralYoungStarRadiusFraction ? 'young' :
-                 (Math.random() < this.settings.youngGalaxyYoungStarProbability ? 'young' : 'middle-aged');
+                 (random() < this.settings.youngGalaxyYoungStarProbability ? 'young' : 'middle-aged');
       } else if (ageProfile === 'old') {
         // Old galaxies have mostly old stars
-        profile = Math.random() < this.settings.oldGalaxyOldStarProbability ? 'old' : 'middle-aged';
+        profile = random() < this.settings.oldGalaxyOldStarProbability ? 'old' : 'middle-aged';
       } else {
         // Middle-aged: standard distribution
         profile = r < radius * this.settings.spiralYoungStarRadiusFraction ? 'young' :
-                 (Math.random() < this.settings.spiralYoungStarProbability ? 'young' : 'middle-aged');
+                 (random() < this.settings.spiralYoungStarProbability ? 'young' : 'middle-aged');
       }
 
       this.addStar(position, center, profile, config, galaxyIndex);
@@ -398,9 +407,9 @@ export class NetworkManager {
 
     for (let i = 0; i < count; i++) {
       // Denser toward the center (r^1.5 bias), flattened on the local y-axis
-      const r = Math.pow(Math.random(), 1.5) * radius;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
+      const r = Math.pow(random(), 1.5) * radius;
+      const theta = random() * Math.PI * 2;
+      const phi = Math.acos(2 * random() - 1);
       const localPos = this.rotateLocal(new Vector3(
         r * Math.sin(phi) * Math.cos(theta),
         r * Math.cos(phi) * flattening,
@@ -410,7 +419,7 @@ export class NetworkManager {
       const position = new Vector3(center.x + localPos.x, center.y + localPos.y, center.z + localPos.z);
 
       // Old populations dominate ellipticals and spheroidals
-      const profile = Math.random() < this.settings.oldGalaxyOldStarProbability ? 'old' : 'middle-aged';
+      const profile = random() < this.settings.oldGalaxyOldStarProbability ? 'old' : 'middle-aged';
       this.addStar(position, center, profile, config, galaxyIndex);
     }
   }
@@ -425,9 +434,9 @@ export class NetworkManager {
 
     const clumps: Vector3[] = [];
     for (let c = 0; c < clumpCount; c++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const r = Math.random() * radius * 0.6;
+      const theta = random() * Math.PI * 2;
+      const phi = Math.acos(2 * random() - 1);
+      const r = random() * radius * 0.6;
       clumps.push(new Vector3(
         r * Math.sin(phi) * Math.cos(theta),
         r * Math.cos(phi) * flattening,
@@ -437,20 +446,20 @@ export class NetworkManager {
 
     for (let i = 0; i < count; i++) {
       let localPos: Vector3;
-      if (Math.random() < 0.7) {
+      if (random() < 0.7) {
         // Cluster around a random clump
-        const clump = clumps[Math.floor(Math.random() * clumpCount)];
+        const clump = clumps[Math.floor(random() * clumpCount)];
         const spread = radius * 0.25;
         localPos = new Vector3(
-          clump.x + (Math.random() + Math.random() - 1) * spread,
-          clump.y + (Math.random() + Math.random() - 1) * spread * flattening,
-          clump.z + (Math.random() + Math.random() - 1) * spread
+          clump.x + (random() + random() - 1) * spread,
+          clump.y + (random() + random() - 1) * spread * flattening,
+          clump.z + (random() + random() - 1) * spread
         );
       } else {
         // Diffuse component across the galaxy
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const r = Math.random() * radius;
+        const theta = random() * Math.PI * 2;
+        const phi = Math.acos(2 * random() - 1);
+        const r = random() * radius;
         localPos = new Vector3(
           r * Math.sin(phi) * Math.cos(theta),
           r * Math.cos(phi) * flattening,
@@ -462,7 +471,7 @@ export class NetworkManager {
       const position = new Vector3(center.x + localPos.x, center.y + localPos.y, center.z + localPos.z);
 
       // Young populations dominate irregulars
-      const profile = Math.random() < this.settings.youngGalaxyYoungStarProbability ? 'young' : 'middle-aged';
+      const profile = random() < this.settings.youngGalaxyYoungStarProbability ? 'young' : 'middle-aged';
       this.addStar(position, center, profile, config, galaxyIndex);
     }
   }
@@ -472,7 +481,26 @@ export class NetworkManager {
   // kept running while paused, so handshakes could complete across a pause.
   private simTime: number = 0;
 
+  // Fixed-quantum stepping (issue #41): randomness draws must depend on
+  // simulated time, not on frame count — otherwise identical seeds still
+  // diverge through frame-rate jitter. The accumulator is capped so a
+  // background tab degrades to slow motion instead of a hitch.
+  private stepAccumulator = 0;
+
   update(deltaTime: number, camera?: PerspectiveCamera) {
+    this.stepAccumulator = Math.min(
+      this.stepAccumulator + deltaTime,
+      MAX_STEP_ACCUMULATOR_SECONDS
+    );
+    while (this.stepAccumulator >= NOMINAL_STEP_SECONDS) {
+      this.step(NOMINAL_STEP_SECONDS, camera);
+      this.stepAccumulator -= NOMINAL_STEP_SECONDS;
+    }
+    // Catch-up budget is per rendered frame, not per sim step.
+    this.processCatchUp();
+  }
+
+  private step(deltaTime: number, camera?: PerspectiveCamera) {
     // deltaTime already includes the speed slider (main.ts scales it), so
     // simTime is true simulated time (issue #37).
     this.simTime += deltaTime;
@@ -489,7 +517,6 @@ export class NetworkManager {
       for (const { index, debt } of returned) {
         this.queueCatchUp(index, debt);
       }
-      this.processCatchUp();
     }
 
     // Update stars and emit waves when stars trigger emissions
@@ -544,9 +571,9 @@ export class NetworkManager {
     if (this.stars.length < this.settings.maxStars && 
         this.stars.length < this.settings.starBirthPopulationThreshold) {
       // Random chance based on replacement ratio
-      if (Math.random() < this.settings.starBirthReplacementRatio * deltaTime / this.settings.starBirthTimeDivisor) {
+      if (random() < this.settings.starBirthReplacementRatio * deltaTime / this.settings.starBirthTimeDivisor) {
         // Spawn in a random galaxy (dormant galaxies get no new stars)
-        const galaxyIndex = Math.floor(Math.random() * this.lastGalaxies.length);
+        const galaxyIndex = Math.floor(random() * this.lastGalaxies.length);
         const galaxy = this.lastGalaxies[galaxyIndex];
         if (galaxy.config && !this.simLod.isDormant(galaxyIndex)) {
           this.createGalaxyByShape(galaxy.config, galaxy.center, 1, galaxyIndex); // Spawn just 1 star
@@ -709,7 +736,7 @@ export class NetworkManager {
       // The star crossed its lifetime during the debt. star.update would
       // have checked for a supernova once per missed frame.
       const missedFrames = debt / NOMINAL_STEP_SECONDS;
-      if (Math.random() < 1 - Math.pow(1 - this.settings.activationChance, missedFrames)) {
+      if (random() < 1 - Math.pow(1 - this.settings.activationChance, missedFrames)) {
         star.isGoingSupernova = true;
       }
       return; // the death scan below removes the star and its connections
@@ -718,14 +745,14 @@ export class NetworkManager {
     if (!star.isActive) {
       if (!star.hasDormantPlanet && star.canSupportLife && star.isOutsideCentralBulge()) {
         // P(activate) = 1 - (1 - chance*dt)^(debt/dt) ≈ 1 - exp(-chance*debt)
-        if (Math.random() < 1 - Math.exp(-this.settings.activationChance * debt)) {
+        if (random() < 1 - Math.exp(-this.settings.activationChance * debt)) {
           // Activation happened somewhere during the debt, so activationTime
           // (sim-clock, issue #37) lands within it; round-trip handshake
           // timings stay plausible.
-          star.activate(this.simTime - Math.random() * debt);
+          star.activate(this.simTime - random() * debt);
         }
       }
-    } else if (Math.random() < 1 - Math.exp(-this.settings.deactivationChance * debt)) {
+    } else if (random() < 1 - Math.exp(-this.settings.deactivationChance * debt)) {
       star.deactivate();
     }
     // Emission timers restart fresh: waves emitted during the debt would
