@@ -32,7 +32,9 @@ jobs:
     # ubuntu-latest is 26.04, which Playwright 1.57 cannot install browser
     # deps for; 24.04 is the newest supported release.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 3 attempts x 240s test timeout + browser install must fit, so a failing
+    # run still produces a report/artifact instead of being cancelled.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
