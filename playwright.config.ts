@@ -52,8 +52,6 @@ export default defineConfig({
         // PW_CHANNEL overrides the browser (e.g. chromium where Edge is
         // unavailable); default stays the repo-standard Edge.
         channel: process.env.PW_CHANNEL ?? 'msedge',
-        // Issue #68: smaller viewport in CI keeps SwiftShader frames cheap.
-        ...(process.env.CI ? { viewport: { width: 640, height: 360 } } : {}),
       },
     },
   ],
